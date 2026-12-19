@@ -8,6 +8,14 @@ set -euo pipefail
 # Example:
 #   ./scripts/deploy-cloud-run.sh my-meadowbee-gcp-project us-central1 meadowbee-mcp
 
+# Always deploy from the repo root (where the Dockerfile lives), no matter where this is run from.
+# Without this, running from scripts/ uploads only scripts/ and Buildpacks fails with "no project files found".
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ ! -f Dockerfile ]]; then
+  echo "ERROR: Dockerfile not found in $(pwd) — expected the meadowbee-mcp repo root." >&2
+  exit 1
+fi
+
 PROJECT_ID="${1:-${GOOGLE_CLOUD_PROJECT:-}}"
 REGION="${2:-us-central1}"
 SERVICE_NAME="${3:-meadowbee-mcp}"
