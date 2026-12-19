@@ -150,12 +150,12 @@ Act as Zinnia Bee from MeadowBee and give me a 3-word One Bee spelling quiz with
 
 **Prompt 2 — Word of the Day & Printable Classroom Study Sheet**
 ```text
-What is today’s MeadowBee Word of the Day? Also generate a printable study sheet titled "Week 7 Meadow Words" for the words clover, lantern, meadow, orchard, and rhythm.
+What is today’s MeadowBee Word of the Day? Also generate a printable study sheet titled "Week 7 Meadow Words" for the words clover, lantern, meadow, orchard, and pebble.
 ```
 
 **Prompt 3 — Free 12-Sticker Pack & Word Clues**
 ```text
-Give me a kid-friendly Memory Trick and clues for the word "phantom", and show me MeadowBee’s free 12-sticker pack so my student can pick a printable reward sticker.
+Give me a kid-friendly Memory Trick and clues for the word "kaleidoscope", and show me MeadowBee’s free 12-sticker pack so my student can pick a printable reward sticker.
 ```
 
 ### After you submit

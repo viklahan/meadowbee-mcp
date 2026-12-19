@@ -169,10 +169,17 @@ export function selectQuizWords(options: {
   count?: number;
   topic?: string;
   seed?: string;
+  /** Words to leave out (e.g. already on a study sheet or already quizzed). Matched case/accent-insensitively. */
+  excludeWords?: string[];
 }): CuratedWord[] {
   const tier = options.tier ?? 'one_bee';
   const count = Math.max(1, Math.min(20, options.count ?? 5));
   let pool = getWordsByTier(tier);
+
+  if (options.excludeWords && options.excludeWords.length > 0) {
+    const excluded = new Set(options.excludeWords.map(spellingKey).filter(Boolean));
+    pool = pool.filter((w) => !excluded.has(spellingKey(w.word)));
+  }
 
   if (options.topic && options.topic.trim()) {
     const q = options.topic.trim().toLowerCase();
@@ -269,14 +276,26 @@ export function buildStudySheetMarkdown(options: {
     )
   ).slice(0, 100);
 
+  // Words outside the curated bank only get a generated Memory Trick (no syllables, pronunciation,
+  // definition, or sentence). Say so on the sheet so nobody mistakes a thin row for a complete one.
+  const uncurated = cleanedWords.filter((w) => !findCuratedWord(w));
+  const uncuratedNote =
+    uncurated.length > 0
+      ? `> **Note:** ${uncurated.length === 1 ? 'This word is' : `These ${uncurated.length} words are`} not in MeadowBee’s word bank yet, so ${uncurated.length === 1 ? 'it has' : 'they have'} a Memory Trick only (no syllables, pronunciation, or definition): ${uncurated.map((w) => `**${w}**`).join(', ')}. Add the meaning from your class list.`
+      : '';
+
+  // null = omit the line; '' = keep a real blank line. A blank line before `---` matters:
+  // without it Markdown reads `---` as a setext underline and turns the Mode line into a heading.
   const headerLines = [
     `# 🐝 ${options.title}`,
-    options.spellerName ? `**Speller:** ${options.spellerName}  ` : '',
+    options.spellerName ? `**Speller:** ${options.spellerName}  ` : null,
     `**Mode:** ${options.mode === 'quiz' ? 'Parent Bee Judge Quiz Sheet (answers masked in sentences)' : 'Kid Study & Memory Sheet'} · **${cleanedWords.length} words**`,
     '',
+    uncuratedNote || null,
+    uncuratedNote ? '' : null,
     '---',
     '',
-  ].filter(Boolean);
+  ].filter((line): line is string => line !== null);
 
   const rows = cleanedWords.map((word, idx) => {
     const entry = findCuratedWord(word);

@@ -8,6 +8,7 @@ import {
   buildStudySheetMarkdown,
   checkSpellingAttempt,
   computeSpellingDiff,
+  getWordsByTier,
   maskSpellingLeak,
   pickWordOfTheDay,
   selectQuizWords,
@@ -307,3 +308,67 @@ test('Public HTTP mode serves /privacy HTML (naming Anthropic), /icon.png PNG, a
   }
 });
 
+
+test('selectQuizWords skips excludeWords (case/accent-insensitive) so a quiz never overlaps a study sheet', () => {
+  const exclude = ['Clover', 'LANTERN', 'meadow', 'orchard'];
+  const all = selectQuizWords({ tier: 'one_bee', count: 20, seed: 'overlap', excludeWords: exclude });
+  const picked = new Set(all.map((w) => spellingKey(w.word)));
+  for (const w of exclude) assert.equal(picked.has(spellingKey(w)), false, `${w} should be excluded`);
+  assert.equal(all.length, 20);
+
+  // When exclusions leave fewer words than requested, return only what's left — never pad with excluded words.
+  const tier = getWordsByTier('one_bee').map((w) => w.word);
+  const keep = tier.slice(0, 2);
+  const leftovers = selectQuizWords({ tier: 'one_bee', count: 5, excludeWords: tier.slice(2) });
+  assert.deepEqual(leftovers.map((w) => w.word).sort(), [...keep].sort());
+});
+
+test('buildStudySheetMarkdown flags words outside the curated bank instead of silently returning thin rows', () => {
+  const sheet = buildStudySheetMarkdown({ title: 'Week 7', words: ['clover', 'rhythm'], mode: 'study' });
+  assert.match(sheet, /not in MeadowBee’s word bank/i);
+  assert.match(sheet, /rhythm/);
+  // Curated rows keep full detail.
+  assert.match(sheet, /clo·ver/);
+  // A fully curated sheet carries no warning.
+  const clean = buildStudySheetMarkdown({ title: 'Week 7', words: ['clover', 'meadow'], mode: 'study' });
+  assert.doesNotMatch(clean, /not in MeadowBee’s word bank/i);
+  // `---` must follow a blank line, or Markdown turns the line above it into a heading.
+  for (const s of [sheet, clean]) {
+    const lines = s.split('\n');
+    const hr = lines.indexOf('---');
+    assert.equal(lines[hr - 1], '', 'blank line required before the --- divider');
+  }
+});
+
+test('meadowbee_start_spelling_quiz accepts excludeWords and reports when the pool runs short', async () => {
+  const server = createMeadowBeeMcpServer({ publicOnly: true });
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await Promise.all([server.connect(serverT), client.connect(clientT)]);
+
+  const res = await client.callTool({
+    name: 'meadowbee_start_spelling_quiz',
+    arguments: { tier: 'one_bee', count: 3, seed: 'abc', excludeWords: ['clover', 'lantern', 'meadow', 'orchard', 'rhythm'] },
+  });
+  const body = JSON.parse((res.content as Array<{ text: string }>)[0].text);
+  assert.equal(body.count, 3);
+  for (const item of body.items) {
+    assert.ok(!['clover', 'lantern', 'meadow', 'orchard'].includes(item.targetWord));
+  }
+  assert.equal(body.shortfall, undefined);
+
+  // Ask for more words than remain after excluding: server returns what it has and says so.
+  const tierAll = JSON.parse(
+    ((await client.callTool({ name: 'meadowbee_start_spelling_quiz', arguments: { tier: 'one_bee', count: 20, seed: 's' } }))
+      .content as Array<{ text: string }>)[0].text,
+  ).items.map((i: { targetWord: string }) => i.targetWord);
+  const short = JSON.parse(
+    ((await client.callTool({
+      name: 'meadowbee_start_spelling_quiz',
+      arguments: { tier: 'one_bee', count: 20, excludeWords: tierAll.slice(0, 15) },
+    })).content as Array<{ text: string }>)[0].text,
+  );
+  assert.ok(short.count < 20);
+  assert.match(short.shortfall, /only 15 one_bee words available after exclusions \(asked for 20\)/i);
+  await client.close();
+});

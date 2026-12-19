@@ -151,7 +151,7 @@ export function createMeadowBeeMcpServer(
     {
       title: 'Start Spelling Bee Quiz Round',
       description:
-        'Creates a kid-safe spelling bee quiz round from MeadowBee’s curated curriculum filtered by Bee Tier (one_bee, two_bee, three_bee) or optional topic. Automatically masks the target word inside every sentence and word history so the AI Bee Judge never spoils the spelling.',
+        'Creates a kid-safe spelling bee quiz round from MeadowBee’s curated curriculum filtered by Bee Tier (one_bee, two_bee, three_bee) or optional topic. Automatically masks the target word inside every sentence and word history so the AI Bee Judge never spoils the spelling. Optional excludeWords leaves out words the child has already seen (for example, words on a study sheet or earlier rounds), which also makes it suitable for drawing a single fresh replacement word.',
       inputSchema: {
         tier: z
           .enum(['one_bee', 'two_bee', 'three_bee', 'all'])
@@ -174,6 +174,11 @@ export function createMeadowBeeMcpServer(
           .max(64)
           .optional()
           .describe('Optional seed string for reproducible quiz sets.'),
+        excludeWords: z
+          .array(z.string().min(1).max(48))
+          .max(100)
+          .optional()
+          .describe('Optional words to leave out, e.g. words already on a study sheet or already quizzed (case-insensitive).'),
       },
       annotations: {
         title: 'Start Spelling Bee Quiz Round',
@@ -183,11 +188,17 @@ export function createMeadowBeeMcpServer(
         openWorldHint: false,
       },
     },
-    async ({ tier, count, topic, seed }) => {
-      const words = selectQuizWords({ tier, count, topic, seed });
+    async ({ tier, count, topic, seed, excludeWords }) => {
+      const words = selectQuizWords({ tier, count, topic, seed, excludeWords });
+      const shortfall =
+        words.length < count
+          ? `Only ${words.length} ${tier} word${words.length === 1 ? '' : 's'} available${excludeWords?.length ? ' after exclusions' : ''} (asked for ${count}).`
+          : undefined;
       return jsonText({
         tier,
         count: words.length,
+        ...(excludeWords?.length ? { excludedCount: excludeWords.length } : {}),
+        ...(shortfall ? { shortfall } : {}),
         beeJudgeTip:
           'Read only the pronunciation, definition, origin, and masked sentence to the child first. Never print the target word until after grading with meadowbee_check_spelling.',
         items: words.map((w, idx) => ({
