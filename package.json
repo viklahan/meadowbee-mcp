@@ -9,7 +9,7 @@
   "homepage": "https://meadowbee.amplify.app/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/viklahan/meadowbee-mcp.git"
+    "url": "git+https://github.com/viklahan/meadowbee-mcp.git"
   },
   "keywords": [
     "mcp",
@@ -23,7 +23,7 @@
     "beuk-studio"
   ],
   "bin": {
-    "meadowbee-mcp": "./dist/cli.js"
+    "meadowbee-mcp": "dist/cli.js"
   },
   "exports": {
     ".": {
