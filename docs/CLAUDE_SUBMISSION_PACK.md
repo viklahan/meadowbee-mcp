@@ -168,7 +168,7 @@ Give me a kid-friendly Memory Trick and clues for the word "kaleidoscope", and s
 
 ## Part 3: Build & Share the One-Click Claude Desktop Extension (`.mcpb`)
 
-Unlike `claude.ai` web connectors (which require HTTPS), **Claude Desktop** supports local one-click **`.mcpb`** extension bundles. The `.mcpb` bundle includes all **12 tools** (the 6 instant public tools + 6 optional Firebase Family Sync tools whose tokens are stored securely in the user's OS Keychain).
+Unlike `claude.ai` web connectors (which require HTTPS), **Claude Desktop** supports local one-click **`.mcpb`** extension bundles. The `.mcpb` bundle includes all **13 tools** (the 6 instant public tools + 7 optional Firebase Family Sync tools whose tokens are stored securely in the user's OS Keychain).
 
 ### Step 3.1 — Build the `.mcpb` bundle
 

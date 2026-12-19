@@ -101,10 +101,11 @@ function fsValue(val: unknown): Record<string, unknown> {
   throw new Error(`fixture helper does not encode ${typeof val}`);
 }
 
-function fsDoc(path: string, fields: Record<string, unknown>) {
+function fsDoc(path: string, fields: Record<string, unknown>, updateTime?: string) {
   return {
     name: `${DOC_ROOT}/${path}`,
     fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, fsValue(v)])),
+    ...(updateTime ? { updateTime } : {}),
   };
 }
 
@@ -168,6 +169,7 @@ test('every family tool returns the not-linked guide and makes no network call w
   const cases: Array<[string, Record<string, unknown>]> = [
     ['meadowbee_get_family_summary', {}],
     ['meadowbee_get_kid_progress', { childId: 'kid_1' }],
+    ['meadowbee_start_red_word_drill', { childId: 'kid_1' }],
     ['meadowbee_create_custom_word_list', { title: 'Week 1', words: ['clover'] }],
     ['meadowbee_list_family_wishes', {}],
     ['meadowbee_manage_family_wish', { action: 'approve_claim', claimId: 'claim_1' }],

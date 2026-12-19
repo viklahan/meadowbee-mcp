@@ -67,6 +67,8 @@ export interface WordProgressSummary {
   needsRevision: boolean;
   lastWrongAnswer?: string;
   lastOutcome?: 'correct' | 'wrong';
+  /** When Firestore last wrote this progress document (its updateTime), if known. */
+  lastUpdated?: string;
 }
 
 export interface FamilyWish {

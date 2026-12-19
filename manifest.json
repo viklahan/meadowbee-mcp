@@ -77,6 +77,10 @@
       "description": "Optional Family Sync: reads a child's mastery summary and missed (Red) revision words."
     },
     {
+      "name": "meadowbee_start_red_word_drill",
+      "description": "Optional Family Sync: no-spoiler quiz round from a child's missed (Red) words, scheduled with spaced repetition."
+    },
+    {
       "name": "meadowbee_create_custom_word_list",
       "description": "Optional Family Sync: creates and syncs a custom school spelling list (up to 100 words) to MeadowBee."
     },

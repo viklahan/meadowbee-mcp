@@ -14,7 +14,7 @@
 
 ## ✨ What This MCP Server Enables
 
-Turn any MCP-compatible AI assistant into a **warm, no-spoiler MeadowBee Spelling Bee Judge** and **Parent Helper** with **12 curated, strictly annotated tools**, **3 guided prompts**, and **3 read-only resources**:
+Turn any MCP-compatible AI assistant into a **warm, no-spoiler MeadowBee Spelling Bee Judge** and **Parent Helper** with **13 curated, strictly annotated tools**, **3 guided prompts**, and **3 read-only resources**:
 
 - **Works Immediately Out of the Box (0 Credentials Needed)**:
   - Daily deterministic **Word of the Day** with pronunciation, origin, word history & memory trick
@@ -25,6 +25,7 @@ Turn any MCP-compatible AI assistant into a **warm, no-spoiler MeadowBee Spellin
 - **Optional Parent-Linked Family Sync (Cloud Firestore)**:
   - View Kid Accounts, streaks, Spendable vs. Lifetime Rank Points & Meadow Ranks
   - Spot missed (**Red**) revision words so the AI coaches your child on the exact words they need
+  - **Red Word Drill**: a no-spoiler quiz built only from the words your child keeps missing, with spaced repetition (due now, then after 1, 3 and 7 days as their streak grows)
   - Create & push weekly school spelling lists (up to 100 words) straight into the MeadowBee app
   - Manage real-world **Family Wishes** and award celebratory bonus points after verbal quizzes
 
@@ -103,6 +104,7 @@ Every tool includes `title` and strict behavioral annotations (`readOnlyHint`, `
 | `meadowbee_get_sticker_pack` | Public | Read-only | Lists all 12 free MeadowBee character & meadow die-cut stickers |
 | `meadowbee_get_family_summary` | Family Sync | Read-only | Lists kid accounts, streaks, Meadow Ranks & Spendable vs. Lifetime Points |
 | `meadowbee_get_kid_progress` | Family Sync | Read-only | Lists a child's mastery totals and missed (**Red**) revision words |
+| `meadowbee_start_red_word_drill` | Family Sync | Read-only | No-spoiler quiz round from a child's **Red** words, scheduled with spaced repetition |
 | `meadowbee_create_custom_word_list` | Family Sync | Write | Creates & syncs a custom school list (up to 100 words) to MeadowBee |
 | `meadowbee_list_family_wishes` | Family Sync | Read-only | Lists active Family Wishes and pending kid redemption claims |
 | `meadowbee_manage_family_wish` | Family Sync | Write | Creates a new Family Wish or approves/refunds a pending claim |

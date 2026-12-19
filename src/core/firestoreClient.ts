@@ -80,6 +80,8 @@ type FsValue =
 interface FsDocument {
   name?: string;
   fields?: Record<string, FsValue>;
+  /** Set by Firestore on every write to the document (RFC 3339). */
+  updateTime?: string;
 }
 
 function decodeValue(val: FsValue | undefined): unknown {
@@ -281,6 +283,7 @@ export class MeadowBeeFirestoreClient {
         needsRevision: Boolean(d.needsRevision),
         lastWrongAnswer: d.lastWrongAnswer ? String(d.lastWrongAnswer) : undefined,
         lastOutcome: d.lastOutcome === 'correct' || d.lastOutcome === 'wrong' ? d.lastOutcome : undefined,
+        lastUpdated: doc.updateTime || undefined,
       };
     });
   }

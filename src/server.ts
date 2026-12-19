@@ -17,6 +17,7 @@ import {
   resolveFamilyAuthFromEnv,
   unlinkedFamilyMessage,
 } from './core/firestoreClient.js';
+import { buildRedDrill, RED_DRILL_INTERVAL_DAYS } from './core/redDrill.js';
 import type { FamilyAuthContext } from './types.js';
 
 export const SERVER_NAME = 'meadowbee-mcp';
@@ -80,8 +81,8 @@ function normalizeServerOptions(
 
 /**
  * Creates a fully configured MeadowBee MCP Server instance with:
- * - Full mode (default / local stdio / .mcpb): 12 curated, strictly annotated tools
- *   (6 public out-of-the-box + 6 optional parent family sync), 3 prompts, and 3 resources.
+ * - Full mode (default / local stdio / .mcpb): 13 curated, strictly annotated tools
+ *   (6 public out-of-the-box + 7 optional parent family sync), 3 prompts, and 3 resources.
  * - Public-only mode (MCP_PUBLIC_ONLY=true / claude.ai public connector): 6 read-only,
  *   zero-auth public tools, 2 public prompts, and 3 resources.
  */
@@ -443,6 +444,79 @@ export function createMeadowBeeMcpServer(
           needsRedRevision: redWords.length,
         },
         words: onlyMissedRedWords ? redWords : all.slice(0, 100),
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_start_red_word_drill',
+    {
+      title: 'Start Red Word Drill (Spaced Repetition)',
+      description:
+        'Builds a quiz round drawn only from the words a child keeps missing (their Red words in family sync), using spaced repetition: a word with no correct streak is due right away, then after 1, 3, and 7 days as the streak grows. Hardest due words come first. Clues come only from MeadowBee’s curated word bank and are masked so the spelling is never spoiled; a family-added word with no curated entry gets no sentence or history. Read-only: grade each answer with meadowbee_check_spelling; the MeadowBee app keeps the child’s progress. Requires linked MeadowBee family sync.',
+      inputSchema: {
+        childId: z
+          .string()
+          .min(1)
+          .max(128)
+          .describe('Child account ID (from meadowbee_get_family_summary).'),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(20)
+          .default(5)
+          .describe('Most words in this drill round (1–20, default 5).'),
+        includeNotDue: z
+          .boolean()
+          .default(false)
+          .describe('When true and fewer Red words are due than count, fills the round with the Red words due soonest.'),
+        excludeWords: z
+          .array(z.string().min(1).max(48))
+          .max(100)
+          .optional()
+          .describe('Optional words to leave out, e.g. Red words already drilled in this session (case-insensitive).'),
+      },
+      annotations: {
+        title: 'Start Red Word Drill (Spaced Repetition)',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ childId, count, includeNotDue, excludeWords }) => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const progress = await client.getKidWordProgress(childId);
+      const plan = buildRedDrill(progress, { count, includeNotDue, excludeWords });
+
+      let note: string | undefined;
+      if (plan.redWordCount === 0) {
+        note = 'No Red words right now. Try meadowbee_start_spelling_quiz for a fresh round.';
+      } else if (plan.items.length === 0) {
+        note = plan.nextDueAt
+          ? `No Red words are due yet. The next one is due at ${plan.nextDueAt}. Set includeNotDue=true to review early.`
+          : 'Every Red word was excluded.';
+      } else if (plan.items.length < count) {
+        note = `Only ${plan.items.length} Red word${plan.items.length === 1 ? ' is' : 's are'} ready for this round (asked for ${count}).`;
+      }
+
+      return jsonText({
+        childId,
+        redWordCount: plan.redWordCount,
+        dueCount: plan.dueCount,
+        count: plan.items.length,
+        ...(note ? { note } : {}),
+        schedule: {
+          intervalDaysByBox: RED_DRILL_INTERVAL_DAYS,
+          rule: 'Box = correct answers in a row (capped at 3). A word is due its box interval after its progress was last updated.',
+        },
+        beeJudgeTip:
+          'Read only the pronunciation, definition, origin, and masked sentence to the child. Never print the target word or lastWrongAnswer before grading with meadowbee_check_spelling. When clueSource is "none", only say the word aloud; do not make up a definition, sentence, origin, or word history for it.',
+        items: plan.items,
+        comingUp: plan.comingUp,
+        ...(plan.nextDueAt ? { nextDueAt: plan.nextDueAt } : {}),
       });
     }
   );
