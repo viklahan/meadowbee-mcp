@@ -33,10 +33,10 @@ Turn any MCP-compatible AI assistant into a **warm, no-spoiler MeadowBee Spellin
 ## 🚀 Connect in 60 Seconds (100% Free & Non-Commercial)
 
 ### 1. Claude Desktop — One-Click `.mcpb` Extension (Easiest!)
-Build or download `meadowbee-mcp-v1.0.0.mcpb` from Releases and double-click to install in Claude Desktop:
+Build or download `meadowbee-mcp-v1.1.0.mcpb` from Releases and double-click to install in Claude Desktop:
 ```bash
 npm run pack:mcpb
-# Outputs release/meadowbee-mcp-v1.0.0.mcpb (leave optional Firebase fields blank for instant public mode!)
+# Outputs release/meadowbee-mcp-v1.1.0.mcpb (leave optional Firebase fields blank for instant public mode!)
 ```
 
 Or configure manually in `claude_desktop_config.json`:

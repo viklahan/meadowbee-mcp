@@ -179,19 +179,19 @@ npm run pack:mcpb
 
 This outputs:
 ```text
-C:\Users\vikra\Projects\meadowbee-mcp\meadowbee-mcp\release\meadowbee-mcp-v1.0.0.mcpb
+C:\Users\vikra\Projects\meadowbee-mcp\meadowbee-mcp\release\meadowbee-mcp-v1.1.0.mcpb
 ```
 
 ### Step 3.2 — Test locally in Claude Desktop
 
-1. Double-click `meadowbee-mcp-v1.0.0.mcpb` (or drag it into **Claude Desktop → Settings → Extensions**).
+1. Double-click `meadowbee-mcp-v1.1.0.mcpb` (or drag it into **Claude Desktop → Settings → Extensions**).
 2. Leave the three optional Firebase fields blank for instant zero-login public spelling mode.
 3. Click **Install / Enable**, then ask Claude: *"Run a 3-word MeadowBee spelling bee round for a 3rd grader."*
 
 ### Step 3.3 — Published on GitHub Releases ✅
 
-- Release: <https://github.com/viklahan/meadowbee-mcp/releases/tag/v1.0.0>
-- Direct download: <https://github.com/viklahan/meadowbee-mcp/releases/download/v1.0.0/meadowbee-mcp-v1.0.0.mcpb>
-- SHA-256: `b0993c36058fc06368e87c3640f3c11e5acb4406e559c058d036f7074983ced0`
+- Release: <https://github.com/viklahan/meadowbee-mcp/releases/tag/v1.1.0>
+- Direct download: <https://github.com/viklahan/meadowbee-mcp/releases/download/v1.1.0/meadowbee-mcp-v1.1.0.mcpb>
+- SHA-256: `7e6002447fd96496345d6a11baff31d3d6777f5062ba016c755c87e607a03493`
 
 For a future version: bump `version` in `package.json` + `manifest.json` + `server.json`, run `npm run pack:mcpb`, then `gh release create vX.Y.Z release/meadowbee-mcp-vX.Y.Z.mcpb`.

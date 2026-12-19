@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "meadowbee-mcp",
   "display_name": "MeadowBee Spelling Coach",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Free, non-commercial spelling bee coach, no-spoiler quiz judge, printable study sheets, free 12-sticker pack, and optional family sync.",
   "long_description": "Turn Claude into Zinnia Bee, the sunlit storybook spelling bee coach from MeadowBee (Beuk Studio). Works out of the box with zero login for Word of the Day, no-spoiler Spelling Bee quiz rounds across One Bee / Two Bee / Three Bee tiers, letter-by-letter spelling checks with Memory Tricks, printable study & quiz sheets, and the Free 12-Sticker Pack. Families can optionally add their MeadowBee Firebase sync settings (stored securely in your OS Keychain) to review streaks, coach missed Red words, sync weekly school lists, and manage Family Wishes.",
   "author": {

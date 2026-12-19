@@ -3,7 +3,7 @@
   "name": "io.github.viklahan/meadowbee-mcp",
   "title": "MeadowBee Spelling Bee Coach & Family Sync",
   "description": "Sunlit storybook spelling bee coach, no-spoiler quiz judge, printable study sheets, free 12-sticker pack giveaway, and optional parent Firebase family sync for MeadowBee.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "repository": {
     "url": "https://github.com/viklahan/meadowbee-mcp",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "meadowbee-mcp",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "transport": {
         "type": "stdio"
       },

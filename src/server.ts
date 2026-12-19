@@ -20,7 +20,7 @@ import {
 import type { FamilyAuthContext } from './types.js';
 
 export const SERVER_NAME = 'meadowbee-mcp';
-export const SERVER_VERSION = '1.0.0';
+export const SERVER_VERSION = '1.1.0';
 
 function jsonText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return {

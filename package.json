@@ -1,6 +1,6 @@
 {
   "name": "meadowbee-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Official Model Context Protocol (MCP) server for MeadowBee — sunlit spelling bee coach, study sheet & sticker studio, and optional Firebase family sync for Claude, ChatGPT, Cursor & Gemini CLI.",
   "license": "MIT",
   "author": "Beuk Studio",
