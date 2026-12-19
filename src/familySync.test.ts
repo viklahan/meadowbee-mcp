@@ -560,7 +560,7 @@ const REFRESH_AUTH: Partial<FamilyAuthContext> = {
   apiKey: 'api key/1',
 };
 
-test('a refresh token is exchanged at Secure Token and the new ID token is sent to Firestore', async () => {
+test('a refresh token is exchanged once at Secure Token, even for parallel requests, and the new ID token is reused', async () => {
   responder = (call) => {
     if (call.url.startsWith('https://securetoken.googleapis.com/')) {
       return json({ id_token: 'fresh-id-token', refresh_token: 'refresh-xyz', expires_in: '3600' });
@@ -572,8 +572,7 @@ test('a refresh token is exchanged at Secure Token and the new ID token is sent 
   okJson(await callTool(REFRESH_AUTH, 'meadowbee_list_family_wishes'));
 
   const refreshCalls = calls.filter((c) => c.url.startsWith('https://securetoken.googleapis.com/'));
-  // Exact count is pinned by the todo test below: today two parallel reads each refresh.
-  assert.ok(refreshCalls.length >= 1);
+  assert.equal(refreshCalls.length, 1, 'parallel reads share one in-flight refresh');
   const refresh = refreshCalls[0];
   assert.equal(refresh.method, 'POST');
   assert.equal(refresh.url, 'https://securetoken.googleapis.com/v1/token?key=api%20key%2F1', 'API key is URL-encoded');
@@ -639,39 +638,77 @@ test('resolveFamilyAuthFromEnv derives the parent UID from the ID token when non
   assert.equal(auth.databaseId, '(default)');
 });
 
-// ── Known gaps, recorded as todo tests. They run and report, but do not fail the suite. ──
+// ── Expired ID token: refresh and retry once on HTTP 401 ──
 
-test(
-  'parallel requests share one in-flight token refresh',
-  { todo: 'ensureToken has no in-flight guard, so list_family_wishes refreshes twice' },
-  async () => {
-    responder = (call) =>
-      call.url.startsWith('https://securetoken.googleapis.com/') ? json({ id_token: 'fresh' }) : json({ documents: [] });
-    okJson(await callTool(REFRESH_AUTH, 'meadowbee_list_family_wishes'));
-    assert.equal(calls.filter((c) => c.url.startsWith('https://securetoken.googleapis.com/')).length, 1);
-  }
-);
+const isRefresh = (c: RecordedCall) => c.url.startsWith('https://securetoken.googleapis.com/');
 
-test(
-  'an expired ID token is refreshed and the request retried once on HTTP 401',
-  { todo: 'requestJson never retries; a long stdio session fails once the 1-hour ID token expires' },
-  async () => {
-    responder = (call) => {
-      if (call.url.startsWith('https://securetoken.googleapis.com/')) return json({ id_token: 'fresh' });
-      return call.headers.authorization === 'Bearer stale' ? new Response('', { status: 401 }) : json({ documents: [] });
-    };
-    const res = await callTool({ ...REFRESH_AUTH, idToken: 'stale' }, 'meadowbee_get_family_summary');
-    assert.equal(res.isError, false, res.text);
-  }
-);
+test('an expired ID token is refreshed and the request retried once on HTTP 401', async () => {
+  responder = (call) => {
+    if (isRefresh(call)) return json({ id_token: 'fresh' });
+    return call.headers.authorization === 'Bearer stale' ? new Response('', { status: 401 }) : json({ documents: [] });
+  };
+  const res = await callTool({ ...REFRESH_AUTH, idToken: 'stale' }, 'meadowbee_get_family_summary');
+  okJson(res);
+  assert.deepEqual(
+    calls.map((c) => (isRefresh(c) ? 'refresh' : c.headers.authorization)),
+    ['Bearer stale', 'refresh', 'Bearer fresh']
+  );
+});
 
-test(
-  'approving or refunding a claim only updates a claim that already exists',
-  { todo: 'commit has no currentDocument.exists precondition, so an unknown claimId creates a stray claim doc' },
-  async () => {
-    responder = () => json({});
-    okJson(await callTool(LINKED, 'meadowbee_manage_family_wish', { action: 'approve_claim', claimId: 'claim_42' }));
-    const write = commitBody(calls[0]).writes[0] as { currentDocument?: { exists?: boolean } };
-    assert.deepEqual(write.currentDocument, { exists: true });
-  }
-);
+test('two parallel requests that both hit 401 share one refresh', async () => {
+  responder = (call) => {
+    if (isRefresh(call)) return json({ id_token: 'fresh' });
+    return call.headers.authorization === 'Bearer stale' ? new Response('', { status: 401 }) : json({ documents: [] });
+  };
+  okJson(await callTool({ ...REFRESH_AUTH, idToken: 'stale' }, 'meadowbee_list_family_wishes'));
+  assert.equal(calls.filter(isRefresh).length, 1);
+  assert.equal(calls.filter((c) => c.headers.authorization === 'Bearer fresh').length, 2);
+});
+
+test('a write retried after 401 is sent with the same body', async () => {
+  responder = (call) => {
+    if (isRefresh(call)) return json({ id_token: 'fresh' });
+    return call.headers.authorization === 'Bearer stale' ? new Response('', { status: 401 }) : json({});
+  };
+  okJson(
+    await callTool({ ...REFRESH_AUTH, idToken: 'stale' }, 'meadowbee_manage_family_wish', {
+      action: 'refund_claim',
+      claimId: 'claim_7',
+    })
+  );
+  const commits = calls.filter((c) => c.url === COMMIT_URL);
+  assert.equal(commits.length, 2);
+  assert.equal(commits[0].body, commits[1].body);
+});
+
+test('a 401 with no refresh token is reported without a retry', async () => {
+  responder = () => new Response('UNAUTHENTICATED', { status: 401 });
+  const res = await callTool(LINKED, 'meadowbee_get_family_summary');
+  assert.equal(res.isError, true);
+  assert.match(res.text, /HTTP 401/);
+  assert.equal(calls.length, 1);
+});
+
+test('a second 401 after refreshing is reported and not retried again', async () => {
+  responder = (call) => (isRefresh(call) ? json({ id_token: 'fresh' }) : new Response('', { status: 401 }));
+  const res = await callTool({ ...REFRESH_AUTH, idToken: 'stale' }, 'meadowbee_get_family_summary');
+  assert.equal(res.isError, true);
+  assert.match(res.text, /HTTP 401/);
+  assert.equal(calls.length, 3);
+});
+
+// ── Claim updates only touch existing claims ──
+
+test('approving or refunding a claim only updates a claim that already exists', async () => {
+  responder = () => json({});
+  okJson(await callTool(LINKED, 'meadowbee_manage_family_wish', { action: 'approve_claim', claimId: 'claim_42' }));
+  const write = commitBody(calls[0]).writes[0] as { currentDocument?: { exists?: boolean } };
+  assert.deepEqual(write.currentDocument, { exists: true });
+});
+
+test('an unknown claimId surfaces Firestore NOT_FOUND as a tool error', async () => {
+  responder = () => new Response('{"error":{"code":404,"status":"NOT_FOUND"}}', { status: 404 });
+  const res = await callTool(LINKED, 'meadowbee_manage_family_wish', { action: 'refund_claim', claimId: 'nope' });
+  assert.equal(res.isError, true);
+  assert.match(res.text, /HTTP 404.*NOT_FOUND/);
+});
