@@ -168,19 +168,37 @@ export class MeadowBeeFirestoreClient {
     return `https://firestore.googleapis.com/v1/${this.docRoot}`;
   }
 
+  private refreshInFlight: Promise<string> | undefined;
+
+  private canRefresh(): boolean {
+    return Boolean(this.refreshToken && this.apiKey);
+  }
+
   private async ensureToken(): Promise<string> {
     if (this.idToken) return this.idToken;
-    if (!this.refreshToken || !this.apiKey) {
-      throw new Error('No Firebase ID token or refresh token available for this family session.');
+    return this.refreshIdToken();
+  }
+
+  /** Exchanges the refresh token for a new ID token. Concurrent callers share one request. */
+  private refreshIdToken(): Promise<string> {
+    if (!this.canRefresh()) {
+      return Promise.reject(new Error('No Firebase ID token or refresh token available for this family session.'));
     }
+    this.refreshInFlight ??= this.fetchFreshIdToken().finally(() => {
+      this.refreshInFlight = undefined;
+    });
+    return this.refreshInFlight;
+  }
+
+  private async fetchFreshIdToken(): Promise<string> {
     const res = await fetch(
-      `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(this.apiKey)}`,
+      `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(this.apiKey ?? '')}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           grant_type: 'refresh_token',
-          refresh_token: this.refreshToken,
+          refresh_token: this.refreshToken ?? '',
         }),
       }
     );
@@ -194,15 +212,23 @@ export class MeadowBeeFirestoreClient {
   }
 
   private async requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+    const send = (token: string) =>
+      fetch(url, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          ...(init.headers ?? {}),
+        },
+      });
+
     const token = await this.ensureToken();
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...(init.headers ?? {}),
-      },
-    });
+    let res = await send(token);
+    // ID tokens expire after an hour. When we hold a refresh token, refresh and retry once.
+    if (res.status === 401 && this.canRefresh()) {
+      if (this.idToken === token) this.idToken = undefined;
+      res = await send(await this.ensureToken());
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Firestore request failed (HTTP ${res.status}): ${text.slice(0, 240)}`);
@@ -397,6 +423,8 @@ export class MeadowBeeFirestoreClient {
             fields: encodeFields({ status }),
           },
           updateMask: { fieldPaths: ['status'] },
+          // Without this precondition an unknown claimId would create a stray claim document.
+          currentDocument: { exists: true },
           updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
         },
       ],
