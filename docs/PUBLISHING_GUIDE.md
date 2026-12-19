@@ -54,8 +54,7 @@ Publishing to npm lets Claude Desktop, Claude Code, Cursor, VS Code, and Gemini 
 
 ```bash
 npm login
-npm run lint && npm test && npm run build
-npm publish --access public
+npm publish   # prepublishOnly runs lint, tests and build first
 ```
 
 ---
@@ -64,14 +63,19 @@ npm publish --access public
 
 The included **`server.json`** conforms to the Official MCP Registry schema and declares both your npm `stdio` package and your remote `streamable-http` endpoint.
 
-1. Update `server.json`:
-   - `"name": "io.github.<your-github-username>/meadowbee-mcp"`
-   - `"repository.url": "https://github.com/<your-github-username>/meadowbee-mcp"`
-   - `"remotes[0].url": "https://<your-public-https-domain>/mcp"`
-2. Install and run the official `mcp-publisher` CLI:
+`server.json` is already filled in for `io.github.viklahan/meadowbee-mcp`, and `package.json` carries the matching `mcpName` the registry checks. Publish to npm first (Step 3), then:
+
+1. Keep `version` in `package.json`, `server.json` and `server.json` `packages[0].version` in sync.
+2. Install the official `mcp-publisher` CLI (it is not on npm):
    ```bash
-   npx @modelcontextprotocol/mcp-publisher login github
-   npx @modelcontextprotocol/mcp-publisher publish
+   # macOS/Linux
+   curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+   # or: brew install mcp-publisher
+   ```
+3. Log in with the GitHub account that owns the `io.github.viklahan` namespace and publish:
+   ```bash
+   ./mcp-publisher login github
+   ./mcp-publisher publish
    ```
 
 ---

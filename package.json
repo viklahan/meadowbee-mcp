@@ -1,6 +1,7 @@
 {
   "name": "meadowbee-mcp",
   "version": "1.1.0",
+  "mcpName": "io.github.viklahan/meadowbee-mcp",
   "description": "Official Model Context Protocol (MCP) server for MeadowBee — sunlit spelling bee coach, study sheet & sticker studio, and optional Firebase family sync for Claude, ChatGPT, Cursor & Gemini CLI.",
   "license": "MIT",
   "author": "Beuk Studio",
@@ -53,7 +54,8 @@
     "pack:mcpb": "node scripts/pack-mcpb.mjs",
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test src/**/*.test.ts",
-    "clean": "rm -rf dist release"
+    "clean": "rm -rf dist release",
+    "prepublishOnly": "npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.24.0",
@@ -65,5 +67,8 @@
     "@types/node": "^22.14.0",
     "tsx": "^4.21.0",
     "typescript": "^5.8.3"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
