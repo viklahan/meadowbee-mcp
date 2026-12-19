@@ -1,0 +1,780 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { CURATED_WORDS } from './data/curatedWords.js';
+import { MEADOWBEE_LINKS, MEADOWBEE_STICKERS } from './data/stickers.js';
+import {
+  buildMemoryTrick,
+  buildStudySheetMarkdown,
+  checkSpellingAttempt,
+  findCuratedWord,
+  maskSpellingLeak,
+  pickWordOfTheDay,
+  selectQuizWords,
+} from './core/spelling.js';
+import {
+  isFamilySyncConfigured,
+  MeadowBeeFirestoreClient,
+  resolveFamilyAuthFromEnv,
+  unlinkedFamilyMessage,
+} from './core/firestoreClient.js';
+import type { FamilyAuthContext } from './types.js';
+
+export const SERVER_NAME = 'meadowbee-mcp';
+export const SERVER_VERSION = '1.0.0';
+
+function jsonText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
+  return {
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify(payload, null, 2),
+      },
+    ],
+  };
+}
+
+function unlinkedResponse() {
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: unlinkedFamilyMessage(),
+      },
+    ],
+  };
+}
+
+export interface CreateMeadowBeeServerOptions {
+  auth?: Partial<FamilyAuthContext>;
+  /**
+   * When true (or when MCP_PUBLIC_ONLY=true), registers ONLY the 6 zero-auth,
+   * read-only public spelling tools, 2 public prompts, and 3 public resources.
+   * Designed for Anthropic's public claude.ai Connectors Directory (no login required).
+   */
+  publicOnly?: boolean;
+}
+
+export function isPublicOnlyEnv(): boolean {
+  const raw = (process.env.MCP_PUBLIC_ONLY ?? '').trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'yes';
+}
+
+function normalizeServerOptions(
+  input?: CreateMeadowBeeServerOptions | Partial<FamilyAuthContext>
+): { authOverride?: Partial<FamilyAuthContext>; publicOnly: boolean } {
+  if (!input) {
+    return { authOverride: undefined, publicOnly: isPublicOnlyEnv() };
+  }
+  if ('publicOnly' in input || 'auth' in input) {
+    const opts = input as CreateMeadowBeeServerOptions;
+    return {
+      authOverride: opts.auth,
+      publicOnly: opts.publicOnly ?? isPublicOnlyEnv(),
+    };
+  }
+  return {
+    authOverride: input as Partial<FamilyAuthContext>,
+    publicOnly: isPublicOnlyEnv(),
+  };
+}
+
+/**
+ * Creates a fully configured MeadowBee MCP Server instance with:
+ * - Full mode (default / local stdio / .mcpb): 12 curated, strictly annotated tools
+ *   (6 public out-of-the-box + 6 optional parent family sync), 3 prompts, and 3 resources.
+ * - Public-only mode (MCP_PUBLIC_ONLY=true / claude.ai public connector): 6 read-only,
+ *   zero-auth public tools, 2 public prompts, and 3 resources.
+ */
+export function createMeadowBeeMcpServer(
+  optionsOrAuth?: CreateMeadowBeeServerOptions | Partial<FamilyAuthContext>
+): McpServer {
+  const { authOverride, publicOnly } = normalizeServerOptions(optionsOrAuth);
+  const auth = publicOnly ? { projectId: '', databaseId: '(default)' } : resolveFamilyAuthFromEnv(authOverride);
+  const server = new McpServer({
+    name: SERVER_NAME,
+    version: SERVER_VERSION,
+  });
+
+  // =========================================================================
+  // GROUP A: PUBLIC SPELLING COACH, STUDY SHEETS & FREE STICKERS (NO AUTH)
+  // =========================================================================
+
+  server.registerTool(
+    'meadowbee_get_word_of_the_day',
+    {
+      title: 'Get MeadowBee Word of the Day',
+      description:
+        'Returns MeadowBee’s deterministic Word of the Day with Bee Judge clues (pronunciation, part of speech, origin, word history, masked quiz sentence, and a kid-friendly memory trick). Use when a parent or child asks for today’s spelling word.',
+      inputSchema: {
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format')
+          .optional()
+          .describe('Optional calendar date in YYYY-MM-DD format (defaults to today UTC).'),
+        quizMode: z
+          .boolean()
+          .default(true)
+          .describe('When true, masks the target word inside the example sentence and word history so the spelling is not spoiled.'),
+      },
+      annotations: {
+        title: 'Get MeadowBee Word of the Day',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ date, quizMode }) => {
+      const { dateKey, word } = pickWordOfTheDay(date);
+      const maskedSentence = quizMode ? maskSpellingLeak(word.sentence, word.word) : word.sentence;
+      const maskedHistory = quizMode ? maskSpellingLeak(word.wordHistory, word.word) : word.wordHistory;
+
+      return jsonText({
+        date: dateKey,
+        word: word.word,
+        tier: word.tier,
+        partOfSpeech: word.partOfSpeech,
+        syllables: word.syllables,
+        pronunciation: word.pronunciation,
+        origin: word.origin,
+        definition: word.definition,
+        sentence: maskedSentence,
+        wordHistory: maskedHistory,
+        memoryTrick: buildMemoryTrick(word.word, word),
+        practiceUrl: MEADOWBEE_LINKS.liveApp,
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_start_spelling_quiz',
+    {
+      title: 'Start Spelling Bee Quiz Round',
+      description:
+        'Creates a kid-safe spelling bee quiz round from MeadowBee’s curated curriculum filtered by Bee Tier (one_bee, two_bee, three_bee) or optional topic. Automatically masks the target word inside every sentence and word history so the AI Bee Judge never spoils the spelling.',
+      inputSchema: {
+        tier: z
+          .enum(['one_bee', 'two_bee', 'three_bee', 'all'])
+          .default('one_bee')
+          .describe('Difficulty tier: one_bee (Sprout), two_bee (Blossom), three_bee (Crown), or all.'),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(20)
+          .default(5)
+          .describe('Number of words in this quiz round (1–20, default 5).'),
+        topic: z
+          .string()
+          .max(40)
+          .optional()
+          .describe('Optional keyword or language of origin filter (e.g., "nature", "Greek", "French", "music").'),
+        seed: z
+          .string()
+          .max(64)
+          .optional()
+          .describe('Optional seed string for reproducible quiz sets.'),
+      },
+      annotations: {
+        title: 'Start Spelling Bee Quiz Round',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ tier, count, topic, seed }) => {
+      const words = selectQuizWords({ tier, count, topic, seed });
+      return jsonText({
+        tier,
+        count: words.length,
+        beeJudgeTip:
+          'Read only the pronunciation, definition, origin, and masked sentence to the child first. Never print the target word until after grading with meadowbee_check_spelling.',
+        items: words.map((w, idx) => ({
+          roundNumber: idx + 1,
+          targetWord: w.word,
+          tier: w.tier,
+          partOfSpeech: w.partOfSpeech,
+          pronunciation: w.pronunciation,
+          origin: w.origin,
+          definition: w.definition,
+          maskedSentence: maskSpellingLeak(w.sentence, w.word),
+          maskedWordHistory: maskSpellingLeak(w.wordHistory, w.word),
+        })),
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_check_spelling',
+    {
+      title: 'Check Spelling Attempt',
+      description:
+        'Grades a child’s spelling attempt against a target word (accepting alternate spellings and ignoring capitalization/accents). Returns a letter-by-letter diff, encouraging MeadowBee feedback, and a personalized Memory Trick if missed.',
+      inputSchema: {
+        targetWord: z.string().min(1).max(48).describe('The correct target spelling word.'),
+        attempt: z.string().min(1).max(64).describe('The child’s spelled attempt (letters or word).'),
+        alternateSpellings: z
+          .array(z.string().min(1).max(48))
+          .max(6)
+          .optional()
+          .describe('Optional accepted alternate spellings.'),
+      },
+      annotations: {
+        title: 'Check Spelling Attempt',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ targetWord, attempt, alternateSpellings }) => {
+      const result = checkSpellingAttempt(targetWord, attempt, alternateSpellings ?? []);
+      return jsonText(result);
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_get_word_clues',
+    {
+      title: 'Get Word Clues & Memory Trick',
+      description:
+        'Looks up pronunciation, syllable breakdown, language of origin, word history, definition, quiz-safe masked sentence, and a Memory Trick for a word in MeadowBee’s curated bank—or returns phonetic coaching tips for any custom word.',
+      inputSchema: {
+        word: z.string().min(1).max(48).describe('The English word to inspect.'),
+        quizMode: z
+          .boolean()
+          .default(false)
+          .describe('Set true to mask the word inside the example sentence and word history.'),
+      },
+      annotations: {
+        title: 'Get Word Clues & Memory Trick',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ word, quizMode }) => {
+      const curated = findCuratedWord(word);
+      if (curated) {
+        return jsonText({
+          foundInCuratedBank: true,
+          word: curated.word,
+          tier: curated.tier,
+          partOfSpeech: curated.partOfSpeech,
+          syllables: curated.syllables,
+          pronunciation: curated.pronunciation,
+          origin: curated.origin,
+          definition: curated.definition,
+          sentence: quizMode ? maskSpellingLeak(curated.sentence, curated.word) : curated.sentence,
+          wordHistory: quizMode ? maskSpellingLeak(curated.wordHistory, curated.word) : curated.wordHistory,
+          memoryTrick: buildMemoryTrick(curated.word, curated),
+        });
+      }
+      return jsonText({
+        foundInCuratedBank: false,
+        word: word.trim(),
+        letterCount: word.trim().length,
+        memoryTrick: buildMemoryTrick(word),
+        note: publicOnly
+          ? 'This word is outside the 90 built-in public sample words, so MeadowBee generated a phonetic Memory Trick. You can include it in a printable study sheet using meadowbee_generate_study_sheet.'
+          : 'This word is outside the 90 built-in public sample words, so MeadowBee generated a phonetic Memory Trick. You can add it to a custom school list with meadowbee_create_custom_word_list.',
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_generate_study_sheet',
+    {
+      title: 'Generate Printable Study or Quiz Sheet',
+      description:
+        'Builds a clean, ready-to-print Markdown study sheet (with syllable & Memory Tricks) or Parent Bee Judge quiz sheet (with masked sentences) for up to 100 spelling words.',
+      inputSchema: {
+        title: z.string().min(1).max(80).default('Weekly MeadowBee Spelling Sheet'),
+        words: z
+          .array(z.string().min(1).max(48))
+          .min(1)
+          .max(100)
+          .describe('List of 1 to 100 spelling words.'),
+        mode: z
+          .enum(['study', 'quiz'])
+          .default('study')
+          .describe('"study" shows words + memory tricks for kids; "quiz" gives parents masked Bee Judge clues.'),
+        spellerName: z.string().max(40).optional().describe('Optional child name for the sheet header.'),
+      },
+      annotations: {
+        title: 'Generate Printable Study or Quiz Sheet',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ title, words, mode, spellerName }) => {
+      const markdown = buildStudySheetMarkdown({ title, words, mode, spellerName });
+      return {
+        content: [{ type: 'text', text: markdown }],
+      };
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_get_sticker_pack',
+    {
+      title: 'Browse Free 12-Sticker Pack Giveaway',
+      description:
+        'Lists all 12 free MeadowBee character & meadow die-cut stickers (Zinnia Bee, Clover Bunny, Sunny Chick, Pippin Fox, Bluebell Owl, Daisy Lamb + 6 meadow crests) along with their spelling mottos and direct download/print links (no login required).',
+      inputSchema: {
+        category: z
+          .enum(['all', 'characters', 'meadow'])
+          .default('all')
+          .describe('Filter stickers by category: all, characters (6), or meadow (6).'),
+      },
+      annotations: {
+        title: 'Browse Free 12-Sticker Pack Giveaway',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ category }) => {
+      const items =
+        category === 'all'
+          ? MEADOWBEE_STICKERS
+          : MEADOWBEE_STICKERS.filter((s) => s.category === category);
+
+      return jsonText({
+        giveawayUrl: MEADOWBEE_LINKS.freeStickerPack,
+        formatsAvailable: [
+          'Individual 1024x1024 transparent die-cut PNGs (iMessage, GoodNotes, Cricut)',
+          'Full 8.5x11" US Letter 300 DPI printable sheet (all 12 stickers)',
+        ],
+        count: items.length,
+        stickers: items,
+      });
+    }
+  );
+
+  // =========================================================================
+  // GROUP B: OPTIONAL PARENT-LINKED FAMILY SYNC TOOLS (FIREBASE FIRESTORE)
+  // Skipped when MCP_PUBLIC_ONLY=true (zero-login public claude.ai connector)
+  // =========================================================================
+
+  if (!publicOnly) {
+  server.registerTool(
+    'meadowbee_get_family_summary',
+    {
+      title: 'Get Family Accounts & Streaks Summary',
+      description:
+        'Reads all Kid Accounts in the linked MeadowBee family—showing each child’s Spendable Points, Lifetime Rank Points, Meadow Rank, Bee Tier, daily goal, and current streak. Requires linked MeadowBee family sync.',
+      inputSchema: {},
+      annotations: {
+        title: 'Get Family Accounts & Streaks Summary',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async () => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const children = await client.listChildren();
+      return jsonText({
+        kidCount: children.length,
+        children,
+        appUrl: MEADOWBEE_LINKS.liveApp,
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_get_kid_progress',
+    {
+      title: 'Get Kid Mastery & Missed (Red) Words',
+      description:
+        'Fetches a child’s spelling mastery breakdown and missed (Red) words queued for 3-round guided revision so the AI can coach them specifically on their tricky words. Requires linked MeadowBee family sync.',
+      inputSchema: {
+        childId: z
+          .string()
+          .min(1)
+          .max(128)
+          .describe('Child account ID (from meadowbee_get_family_summary).'),
+        onlyMissedRedWords: z
+          .boolean()
+          .default(false)
+          .describe('When true, returns only words flagged as needing Red → Green revision.'),
+      },
+      annotations: {
+        title: 'Get Kid Mastery & Missed (Red) Words',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ childId, onlyMissedRedWords }) => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const all = await client.getKidWordProgress(childId);
+      const redWords = all.filter((w) => w.needsRevision || w.lastOutcome === 'wrong');
+      const masteredCount = all.filter((w) => w.status === 'mastered').length;
+      const practicingCount = all.filter((w) => w.status === 'practicing').length;
+
+      return jsonText({
+        childId,
+        totals: {
+          trackedWords: all.length,
+          mastered: masteredCount,
+          practicing: practicingCount,
+          needsRedRevision: redWords.length,
+        },
+        words: onlyMissedRedWords ? redWords : all.slice(0, 100),
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_create_custom_word_list',
+    {
+      title: 'Create & Sync Custom School Word List',
+      description:
+        'Creates a custom school or classroom spelling list (up to 100 words, optional test date) and syncs it directly to the linked family’s MeadowBee app so the child can practice it immediately on phone or tablet.',
+      inputSchema: {
+        title: z.string().min(1).max(80).describe('Title of the spelling list (e.g., "Week 14 Science Words").'),
+        childId: z
+          .string()
+          .min(1)
+          .max(64)
+          .default('all')
+          .describe('Specific childId or "all" to share with every child in the family.'),
+        words: z
+          .array(z.string().min(1).max(48))
+          .min(1)
+          .max(100)
+          .describe('Up to 100 spelling words to include.'),
+        testDate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format')
+          .optional()
+          .describe('Optional upcoming test date in YYYY-MM-DD format.'),
+      },
+      annotations: {
+        title: 'Create & Sync Custom School Word List',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ title, childId, words, testDate }) => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const created = await client.createCustomWordList({ title, childId, words, testDate });
+      return jsonText({
+        synced: true,
+        ...created,
+        title,
+        childId,
+        testDate: testDate ?? '',
+        openInAppUrl: MEADOWBEE_LINKS.liveApp,
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_list_family_wishes',
+    {
+      title: 'List Family Wishes & Pending Claims',
+      description:
+        'Lists the family’s real-world MeadowBee Rewards Vault wishes and any pending kid redemption requests awaiting parent approval. Requires linked MeadowBee family sync.',
+      inputSchema: {},
+      annotations: {
+        title: 'List Family Wishes & Pending Claims',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async () => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const { wishes, claims } = await client.listFamilyWishesAndClaims();
+      return jsonText({
+        activeWishes: wishes.filter((w) => w.active),
+        pendingClaims: claims.filter((c) => c.status === 'pending'),
+        recentClaims: claims.slice(0, 20),
+      });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_manage_family_wish',
+    {
+      title: 'Add Family Wish or Approve/Refund Claim',
+      description:
+        'Lets a parent either create a new real-world Family Wish in the MeadowBee Rewards Vault OR approve/refund a child’s pending reward claim. Requires linked MeadowBee family sync.',
+      inputSchema: {
+        action: z.enum(['create_wish', 'approve_claim', 'refund_claim']),
+        title: z.string().min(1).max(80).optional().describe('Required for create_wish (e.g., "Pick Friday Movie Night").'),
+        description: z.string().max(200).optional().describe('Optional details for create_wish.'),
+        costPoints: z.number().int().min(10).max(100000).optional().describe('Required for create_wish (10–100,000 pts).'),
+        iconKind: z
+          .enum(['movie', 'book', 'park', 'treat', 'craft', 'star', 'slime', 'kpop'])
+          .optional()
+          .describe('Optional icon category for create_wish.'),
+        claimId: z.string().min(1).max(64).optional().describe('Required for approve_claim or refund_claim.'),
+      },
+      annotations: {
+        title: 'Add Family Wish or Approve/Refund Claim',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ action, title, description, costPoints, iconKind, claimId }) => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      if (action === 'create_wish') {
+        if (!title || !costPoints) {
+          throw new Error('create_wish requires both title and costPoints (10-100000).');
+        }
+        const created = await client.createFamilyWish({ title, description, costPoints, iconKind });
+        return jsonText({ ok: true, action, ...created, title, costPoints });
+      }
+      if (!claimId) {
+        throw new Error(`${action} requires a claimId.`);
+      }
+      const nextStatus = action === 'approve_claim' ? 'approved' : 'refunded';
+      await client.updateRewardClaimStatus(claimId, nextStatus);
+      return jsonText({ ok: true, action, claimId, status: nextStatus });
+    }
+  );
+
+  server.registerTool(
+    'meadowbee_award_bonus_points',
+    {
+      title: 'Award Celebratory Bonus Points',
+      description:
+        'Awards celebratory bonus honey points (5–500 pts) to a child’s MeadowBee profile—for example, after completing a verbal spelling bee round with an AI coach. Increases both Spendable and Lifetime Rank Points.',
+      inputSchema: {
+        childId: z.string().min(1).max(128).describe('Child account ID (from meadowbee_get_family_summary).'),
+        bonusPoints: z
+          .number()
+          .int()
+          .min(5)
+          .max(500)
+          .describe('Bonus points to award (5 to 500).'),
+        reason: z
+          .string()
+          .max(120)
+          .optional()
+          .describe('Short encouraging note for the celebration message.'),
+      },
+      annotations: {
+        title: 'Award Celebratory Bonus Points',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ childId, bonusPoints, reason }) => {
+      if (!isFamilySyncConfigured(auth)) return unlinkedResponse();
+      const client = new MeadowBeeFirestoreClient(auth);
+      const updated = await client.awardBonusPoints(childId, bonusPoints);
+      return jsonText({
+        awarded: true,
+        childId,
+        bonusPoints,
+        reason: reason ?? 'Great spelling bee practice!',
+        ...updated,
+      });
+    }
+  );
+  } // end if (!publicOnly)
+
+  // =========================================================================
+  // RESOURCES (READ-ONLY KNOWLEDGE CONTEXT FOR MODELS)
+  // =========================================================================
+
+  server.registerResource(
+    'curriculum_overview',
+    'meadowbee://curriculum/overview',
+    {
+      title: 'MeadowBee Curated Curriculum Overview',
+      description: 'Summary of MeadowBee’s 90 public-safe curated spelling words across One Bee, Two Bee, and Three Bee tiers.',
+      mimeType: 'application/json',
+    },
+    async (uri) => {
+      const counts = {
+        one_bee: CURATED_WORDS.filter((w) => w.tier === 'one_bee').length,
+        two_bee: CURATED_WORDS.filter((w) => w.tier === 'two_bee').length,
+        three_bee: CURATED_WORDS.filter((w) => w.tier === 'three_bee').length,
+      };
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: 'application/json',
+            text: JSON.stringify(
+              {
+                studio: 'Beuk Studio',
+                app: 'MeadowBee',
+                totalPublicCuratedWords: CURATED_WORDS.length,
+                tiers: counts,
+                links: MEADOWBEE_LINKS,
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  server.registerResource(
+    'stickers_catalog',
+    'meadowbee://stickers/catalog',
+    {
+      title: 'MeadowBee Free 12-Sticker Pack Catalog',
+      description: 'Complete list of all 12 free die-cut MeadowBee stickers and spelling mottos.',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(
+            {
+              giveawayUrl: MEADOWBEE_LINKS.freeStickerPack,
+              stickers: MEADOWBEE_STICKERS,
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    })
+  );
+
+  server.registerResource(
+    'app_links',
+    'meadowbee://app/links',
+    {
+      title: 'MeadowBee Public App & Tour Links',
+      description: 'Official links to launch MeadowBee, take the interactive 7-chapter tour, and claim free stickers.',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(MEADOWBEE_LINKS, null, 2),
+        },
+      ],
+    })
+  );
+
+  // =========================================================================
+  // PROMPTS (ONE-CLICK WORKFLOWS FOR CLAUDE & OTHER MCP CLIENTS)
+  // =========================================================================
+
+  server.registerPrompt(
+    'run_spelling_bee_round',
+    {
+      title: 'Run a MeadowBee Spelling Bee Round',
+      description: 'Guides the AI to host a warm, no-spoiler 5-word MeadowBee Spelling Bee round with Bee Judge clues and Memory Tricks.',
+      argsSchema: {
+        tier: z.enum(['one_bee', 'two_bee', 'three_bee']).optional(),
+        childName: z.string().max(40).optional(),
+      },
+    },
+    async ({ tier, childName }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              `Act as Zinnia Bee, the warm storybook Bee Judge from MeadowBee${childName ? ` coaching ${childName}` : ''}.`,
+              `1. Call meadowbee_start_spelling_quiz with tier "${tier ?? 'one_bee'}" and count 5.`,
+              '2. Ask ONE word at a time. NEVER write or spell the target word before the child answers! Give the pronunciation, part of speech, definition, and masked sentence (with blanks).',
+              '3. After the child responds, call meadowbee_check_spelling to grade their attempt and share the gentle letter diff + Memory Trick if they missed.',
+              '4. Celebrate their effort at the end and mention the Free 12-Sticker Pack if they want a printable reward!',
+            ].join('\n'),
+          },
+        },
+      ],
+    })
+  );
+
+  if (!publicOnly) {
+    server.registerPrompt(
+      'weekly_parent_report',
+      {
+        title: 'Generate Weekly Parent Progress Report',
+        description:
+          'Summarizes every child’s streaks, Lifetime vs. Spendable Points, Red revision words, and suggested practice plan.',
+      },
+      async () => ({
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                'Prepare a warm, concise weekly MeadowBee Parent Progress Report.',
+                '1. Call meadowbee_get_family_summary and meadowbee_list_family_wishes.',
+                '2. For each child, call meadowbee_get_kid_progress with onlyMissedRedWords=true.',
+                '3. Highlight streaks, rank milestones, top Red words to review gently this week, and any pending Family Wishes waiting for approval.',
+              ].join('\n'),
+            },
+          },
+        ],
+      })
+    );
+  }
+
+  server.registerPrompt(
+    'create_school_list_from_notes',
+    {
+      title: 'Turn Homework Notes into a MeadowBee Study Sheet',
+      description: publicOnly
+        ? 'Extracts spelling words from teacher notes or emails and creates a matching printable MeadowBee study sheet or parent quiz sheet.'
+        : 'Extracts spelling words from teacher notes or emails, syncs them to MeadowBee, and creates a matching printable study sheet.',
+      argsSchema: {
+        notes: z.string().describe('Raw homework email, classroom list, or copied words.'),
+      },
+    },
+    async ({ notes }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              'Extract a clean, deduplicated list of spelling words (up to 100) from the classroom notes below:',
+              '---',
+              notes,
+              '---',
+              '1. Propose a clear title and show the cleaned word list for confirmation.',
+              publicOnly
+                ? '2. Build a printable kid study sheet (or parent Bee Judge quiz sheet) via meadowbee_generate_study_sheet.'
+                : '2. Offer to sync it straight into MeadowBee via meadowbee_create_custom_word_list and build a printable study sheet via meadowbee_generate_study_sheet.',
+            ].join('\n'),
+          },
+        },
+      ],
+    })
+  );
+
+  return server;
+}

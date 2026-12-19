@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#FEF5DF"/>
+  <circle cx="256" cy="256" r="196" fill="#FDE68A" opacity="0.5"/>
+  <!-- Wings -->
+  <ellipse cx="196" cy="186" rx="56" ry="38" transform="rotate(-24 196 186)" fill="#FFFFFF" stroke="#E09114" stroke-width="10"/>
+  <ellipse cx="316" cy="186" rx="56" ry="38" transform="rotate(24 316 186)" fill="#FFFFFF" stroke="#E09114" stroke-width="10"/>
+  <!-- Bee Body -->
+  <ellipse cx="256" cy="282" rx="110" ry="86" fill="#F5B82E" stroke="#1C2B1E" stroke-width="14"/>
+  <!-- Stripes -->
+  <path d="M188 216 C200 282 200 326 188 348" stroke="#1C2B1E" stroke-width="24" stroke-linecap="round" fill="none"/>
+  <path d="M256 198 L256 366" stroke="#1C2B1E" stroke-width="26" stroke-linecap="round"/>
+  <path d="M324 216 C312 282 312 326 324 348" stroke="#1C2B1E" stroke-width="24" stroke-linecap="round" fill="none"/>
+  <!-- Cute Face -->
+  <circle cx="220" cy="264" r="10" fill="#1C2B1E"/>
+  <circle cx="292" cy="264" r="10" fill="#1C2B1E"/>
+  <path d="M236 296 Q256 316 276 296" stroke="#1C2B1E" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <!-- Flower crown accent -->
+  <circle cx="256" cy="146" r="18" fill="#2A7D4F"/>
+  <circle cx="256" cy="146" r="8" fill="#FEF5DF"/>
+</svg>

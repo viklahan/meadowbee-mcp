@@ -1,0 +1,69 @@
+{
+  "name": "meadowbee-mcp",
+  "version": "1.0.0",
+  "description": "Official Model Context Protocol (MCP) server for MeadowBee — sunlit spelling bee coach, study sheet & sticker studio, and optional Firebase family sync for Claude, ChatGPT, Cursor & Gemini CLI.",
+  "license": "MIT",
+  "author": "Beuk Studio",
+  "type": "module",
+  "homepage": "https://meadowbee.amplify.app/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-org/meadowbee-mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "meadowbee",
+    "spelling-bee",
+    "education",
+    "claude-connector",
+    "chatgpt-connector",
+    "beuk-studio"
+  ],
+  "bin": {
+    "meadowbee-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": [
+    "dist",
+    "assets",
+    "manifest.json",
+    "README.md",
+    "PRIVACY.md",
+    "LICENSE",
+    "server.json"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev:stdio": "tsx src/cli.ts --stdio",
+    "dev:http": "tsx src/cli.ts --http",
+    "dev:http:public": "tsx src/cli.ts --http --public-only",
+    "start": "node dist/cli.js --stdio",
+    "start:http": "node dist/cli.js --http",
+    "start:http:public": "node dist/cli.js --http --public-only",
+    "pack:mcpb": "node scripts/pack-mcpb.mjs",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test src/**/*.test.ts",
+    "clean": "rm -rf dist release"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.24.0",
+    "express": "^4.21.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.3"
+  }
+}

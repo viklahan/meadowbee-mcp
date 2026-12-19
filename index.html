@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FBFDF7" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="MeadowBee" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/MeadowBee_ee884594.png" />
+    <link rel="icon" type="image/png" href="/assets/aistudio/MeadowBee_ee884594.png" />
+    <title>MeadowBee — from Beuk Studio · Kids Spelling Bee & Family Progress</title>
+    <meta
+      name="description"
+      content="MeadowBee, part of Beuk Studio — kid-safe sunny storybook spelling bee practice app with voice recognition, ASMR mini-games, points, cute badges, and a cloud-synced Parent Hub."
+    />
+    <meta property="og:title" content="MeadowBee — from Beuk Studio · Kids Spelling Bee & Family Progress" />
+    <meta
+      property="og:description"
+      content="MeadowBee, part of Beuk Studio — practice spelling bee words with voice recognition, flashcards, Letter Scramble, ASMR sounds, points, cute badges, and a Parent Progress Tracker."
+    />
+    <link rel="canonical" href="https://meadowbee.amplify.app/" />
+    <meta property="og:url" content="https://meadowbee.amplify.app/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('meadowbee_theme_v1') || 'auto';
+          var hour = new Date().getHours();
+          var isNight = pref === 'night' || (pref === 'auto' && (hour >= 19 || hour < 6));
+          if (isNight) {
+            document.documentElement.classList.add('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#111A14');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FBFDF7] dark:bg-[#111A14] text-[#1C2B1E] dark:text-[#F2F7F0] antialiased selection:bg-[#FDE68A] selection:text-[#1C2B1E] dark:selection:bg-[#F5B82E]/35 dark:selection:text-[#F2F7F0]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "MeadowBee",
+  "description": "Kid-safe sunny storybook spelling bee practice app with voice recognition, ASMR mini-games, points, cute badges, and a cloud-synced Parent Hub.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
