@@ -73,7 +73,7 @@ test('extractUidFromJwt decodes user_id cleanly and rejects malformed tokens', (
   assert.equal(extractUidFromJwt('not-a-jwt'), null);
 });
 
-test('MCP server exposes all 12 annotated tools, 3 prompts, and 3 resources over protocol transport', async () => {
+test('MCP server exposes all 13 annotated tools, 3 prompts, and 3 resources over protocol transport', async () => {
   const server = createMeadowBeeMcpServer({
     projectId: undefined,
     parentUid: undefined,
@@ -86,7 +86,7 @@ test('MCP server exposes all 12 annotated tools, 3 prompts, and 3 resources over
 
   try {
     const toolsRes = await client.listTools();
-    assert.equal(toolsRes.tools.length, 12, 'Should expose exactly 12 curated tools');
+    assert.equal(toolsRes.tools.length, 13, 'Should expose exactly 13 curated tools');
 
     // Every single tool must carry Anthropic-required title & readOnlyHint/destructiveHint annotations.
     for (const tool of toolsRes.tools) {

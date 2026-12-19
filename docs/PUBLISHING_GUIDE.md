@@ -106,4 +106,4 @@ Everything Anthropic's automated & manual review checks is already built into `m
 
 1. In ChatGPT (**Settings → Connectors / Developer Mode**), click **Add custom MCP server**.
 2. Paste `https://<your-public-https-domain>/mcp` and name it **MeadowBee**.
-3. ChatGPT automatically imports all 12 annotated tools and asks for confirmation before any Family Sync write actions.
+3. ChatGPT automatically imports all 13 annotated tools and asks for confirmation before any Family Sync write actions.
