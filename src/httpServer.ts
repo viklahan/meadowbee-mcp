@@ -210,8 +210,72 @@ export function createMeadowBeeHttpApp(options: HttpServerOptions = {}) {
     res.status(200).send(cachedIconBuffer);
   });
 
-  // Friendly root landing info
-  app.get('/', (_req: Request, res: Response) => {
+  // Friendly root landing info (HTML page for browsers, JSON for API/CLI clients)
+  app.get('/', (req: Request, res: Response) => {
+    const accept = typeof req.headers.accept === 'string' ? req.headers.accept : '';
+    if (accept.includes('text/html')) {
+      const escapeHtml = (value: string) =>
+        value
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      const safeVersion = escapeHtml(SERVER_VERSION);
+      const modeLabel = publicOnly ? 'Public-Only Mode (6 Read-Only Tools)' : 'Full Mode (12 Tools)';
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.status(200).send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MeadowBee Spelling Coach — MCP Server</title>
+    <style>
+      :root { --bg:#fbf9f1; --card:#ffffff; --ink:#1c2b1e; --muted:#516354; --border:#dce5d5; --accent:#2a7d4f; --honey:#c27a0a; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 2.5rem 1rem; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; }
+      main { max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 2rem; box-shadow: 0 10px 30px rgba(28,43,30,0.05); }
+      header { display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1.25rem; margin-bottom: 1.25rem; }
+      header img { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--border); }
+      h1 { margin: 0; font-size: 1.45rem; }
+      .sub { margin: 0.2rem 0 0; font-size: 0.9rem; color: var(--muted); }
+      .grid { display: grid; gap: 0.75rem; margin: 1.25rem 0; }
+      .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-radius: 12px; background: #f8fbf6; border: 1px solid var(--border); font-size: 0.92rem; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; color: var(--accent); }
+      a { color: var(--honey); font-weight: 600; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icon.png" alt="MeadowBee emblem" width="56" height="56" />
+        <div>
+          <h1>MeadowBee Spelling Coach — MCP Server</h1>
+          <p class="sub">Beuk Studio · v${safeVersion} · ${modeLabel}</p>
+        </div>
+      </header>
+      <p>
+        Free, non-commercial Model Context Protocol (MCP) server for MeadowBee Spelling Bee practice,
+        no-spoiler quizzes with clues &amp; Memory Tricks, printable study sheets, and the free 12-sticker pack.
+      </p>
+      <div class="grid">
+        <div class="row"><span>MCP Streamable HTTP Endpoint</span><code>POST /mcp</code></div>
+        <div class="row"><span>Health Check</span><a href="/health">GET /health</a></div>
+        <div class="row"><span>Privacy Policy</span><a href="/privacy">GET /privacy</a></div>
+        <div class="row"><span>Connector Icon (512×512 PNG)</span><a href="/icon.png">GET /icon.png</a></div>
+      </div>
+      <footer>
+        <span><a href="${MEADOWBEE_LINKS.liveApp}" rel="noopener noreferrer">Launch MeadowBee App</a> · <a href="${MEADOWBEE_LINKS.freeStickerPack}" rel="noopener noreferrer">Free 12-Sticker Pack</a></span>
+        <span>MIT Licensed</span>
+      </footer>
+    </main>
+  </body>
+</html>`);
+      return;
+    }
+
     res.json({
       name: 'MeadowBee Spelling Coach (MCP Server)',
       studio: 'Beuk Studio',

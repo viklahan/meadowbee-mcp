@@ -44,6 +44,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "dev": "tsx src/cli.ts --http --port 3000",
     "build": "tsc -p tsconfig.json",
     "dev:stdio": "tsx src/cli.ts --stdio",
     "dev:http": "tsx src/cli.ts --http",
