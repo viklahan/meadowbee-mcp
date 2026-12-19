@@ -120,7 +120,8 @@ export function buildMemoryTrick(wordRaw: string, entry?: CuratedWord): string {
     hints.push(`Notice "PH" teaming up to make the /f/ sound (a classic Greek spelling clue!).`);
   } else if (/gh/.test(word)) {
     hints.push(`Spot the quiet "GH" hiding inside the word.`);
-  } else if (/kn|wr|mb$|gn/.test(word)) {
+  } else if (/kn|wr|mb$|^gn|gn$/.test(word)) {
+    // GN is silent only at the start (gnome) or end (sign); in magnet/magnolia the g is spoken.
     hints.push(`Listen for the sneaky silent consonant tucked into the spelling.`);
   } else if (/ie|ei/.test(word)) {
     const pair = word.includes('ei') ? 'E-I' : 'I-E';

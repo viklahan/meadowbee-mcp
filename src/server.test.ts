@@ -372,3 +372,12 @@ test('meadowbee_start_spelling_quiz accepts excludeWords and reports when the po
   assert.match(short.shortfall, /only 15 one_bee words available after exclusions \(asked for 20\)/i);
   await client.close();
 });
+
+test('buildMemoryTrick only calls GN silent where it is (gnome, sign), not magnet/magnolia/magnanimous', () => {
+  for (const w of ['magnet', 'magnolia', 'magnanimous', 'signal']) {
+    assert.doesNotMatch(buildMemoryTrick(w), /silent consonant/i, w);
+  }
+  for (const w of ['gnome', 'sign', 'design']) {
+    assert.match(buildMemoryTrick(w), /silent consonant/i, w);
+  }
+});
