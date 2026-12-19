@@ -15,6 +15,7 @@ import {
   spellingKey,
 } from './core/spelling.js';
 import { extractUidFromJwt } from './core/firestoreClient.js';
+import { CURATED_WORDS } from './data/curatedWords.js';
 import { createMeadowBeeMcpServer } from './server.js';
 import { createMeadowBeeHttpApp } from './httpServer.js';
 
@@ -358,17 +359,39 @@ test('meadowbee_start_spelling_quiz accepts excludeWords and reports when the po
   assert.equal(body.shortfall, undefined);
 
   // Ask for more words than remain after excluding: server returns what it has and says so.
-  const tierAll = JSON.parse(
-    ((await client.callTool({ name: 'meadowbee_start_spelling_quiz', arguments: { tier: 'one_bee', count: 20, seed: 's' } }))
-      .content as Array<{ text: string }>)[0].text,
-  ).items.map((i: { targetWord: string }) => i.targetWord);
+  // Exclude every one_bee word except 15, so the pool is smaller than the 20 requested.
+  const tierAll = getWordsByTier('one_bee').map((w) => w.word);
   const short = JSON.parse(
     ((await client.callTool({
       name: 'meadowbee_start_spelling_quiz',
-      arguments: { tier: 'one_bee', count: 20, excludeWords: tierAll.slice(0, 15) },
+      arguments: { tier: 'one_bee', count: 20, excludeWords: tierAll.slice(15) },
     })).content as Array<{ text: string }>)[0].text,
   );
   assert.ok(short.count < 20);
   assert.match(short.shortfall, /only 15 one_bee words available after exclusions \(asked for 20\)/i);
   await client.close();
+});
+
+test('curated word bank is clean: unique words, matching syllables, and no spoilers in any clue', () => {
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const seen = new Set<string>();
+  for (const w of CURATED_WORDS) {
+    const key = spellingKey(w.word);
+    assert.ok(!seen.has(key), `duplicate word: ${w.word}`);
+    seen.add(key);
+    for (const field of ['partOfSpeech', 'syllables', 'pronunciation', 'origin', 'wordHistory', 'definition', 'sentence'] as const) {
+      assert.ok(w[field]?.trim(), `${w.word} is missing ${field}`);
+    }
+    assert.equal(spellingKey(w.syllables), key, `${w.word} syllables "${w.syllables}" do not spell the word`);
+    // The definition is never masked, so it must not contain the word at all.
+    assert.ok(!plain(w.definition).includes(key), `${w.word} definition spoils the word`);
+    // The sentence must use the word, and masking must hide every copy of it.
+    const maskedSentence = maskSpellingLeak(w.sentence, w.word);
+    assert.notEqual(maskedSentence, w.sentence, `${w.word} sentence does not use the word`);
+    assert.ok(!plain(maskedSentence).includes(key), `${w.word} masked sentence still spoils the word`);
+    assert.ok(!plain(maskSpellingLeak(w.wordHistory, w.word)).includes(key), `${w.word} masked word history still spoils the word`);
+  }
+  for (const tier of ['one_bee', 'two_bee', 'three_bee'] as const) {
+    assert.ok(getWordsByTier(tier).length >= 70, `${tier} should have at least 70 words`);
+  }
 });

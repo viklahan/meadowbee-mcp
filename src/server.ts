@@ -289,8 +289,8 @@ export function createMeadowBeeMcpServer(
         letterCount: word.trim().length,
         memoryTrick: buildMemoryTrick(word),
         note: publicOnly
-          ? 'This word is outside the 90 built-in public sample words, so MeadowBee generated a phonetic Memory Trick. You can include it in a printable study sheet using meadowbee_generate_study_sheet.'
-          : 'This word is outside the 90 built-in public sample words, so MeadowBee generated a phonetic Memory Trick. You can add it to a custom school list with meadowbee_create_custom_word_list.',
+          ? 'This word is outside MeadowBee’s built-in public word bank, so MeadowBee generated a phonetic Memory Trick. You can include it in a printable study sheet using meadowbee_generate_study_sheet.'
+          : 'This word is outside MeadowBee’s built-in public word bank, so MeadowBee generated a phonetic Memory Trick. You can add it to a custom school list with meadowbee_create_custom_word_list.',
       });
     }
   );
@@ -618,7 +618,7 @@ export function createMeadowBeeMcpServer(
     'meadowbee://curriculum/overview',
     {
       title: 'MeadowBee Curated Curriculum Overview',
-      description: 'Summary of MeadowBee’s 90 public-safe curated spelling words across One Bee, Two Bee, and Three Bee tiers.',
+      description: 'Summary of MeadowBee’s 210 public-safe curated spelling words (70 per tier) across One Bee, Two Bee, and Three Bee tiers.',
       mimeType: 'application/json',
     },
     async (uri) => {
