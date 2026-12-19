@@ -395,3 +395,12 @@ test('curated word bank is clean: unique words, matching syllables, and no spoil
     assert.ok(getWordsByTier(tier).length >= 70, `${tier} should have at least 70 words`);
   }
 });
+
+test('buildMemoryTrick only calls GN silent where it is (gnome, sign), not magnet/magnolia/magnanimous', () => {
+  for (const w of ['magnet', 'magnolia', 'magnanimous', 'signal']) {
+    assert.doesNotMatch(buildMemoryTrick(w), /silent consonant/i, w);
+  }
+  for (const w of ['gnome', 'sign', 'design']) {
+    assert.match(buildMemoryTrick(w), /silent consonant/i, w);
+  }
+});
