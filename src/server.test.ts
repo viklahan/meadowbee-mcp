@@ -259,7 +259,10 @@ test('Public HTTP mode serves /privacy HTML (naming Anthropic), /icon.png PNG, a
     const privacyHtml = await privacyRes.text();
     assert.match(privacyHtml, /Anthropic/i);
     assert.match(privacyHtml, /non-commercial/i);
-    assert.match(privacyHtml, /Zero retention/i);
+    // Directory review rejects policies missing retention, third-party sharing, or contact info.
+    assert.match(privacyHtml, /Hosting &amp; Third Parties/i);
+    assert.match(privacyHtml, /30 days/i);
+    assert.match(privacyHtml, /github\.com\/viklahan\/meadowbee-mcp\/issues/i);
 
     // 3. /icon.png serves a valid PNG binary
     const iconRes = await fetch(`${base}/icon.png`);

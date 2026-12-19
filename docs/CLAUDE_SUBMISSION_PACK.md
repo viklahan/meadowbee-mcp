@@ -5,7 +5,7 @@ This pack has everything you need to publish **MeadowBee Spelling Coach** for fr
 1. **`claude.ai` Connectors Directory** (Web & Mobile) — hosted on **Google Cloud Run's free tier** in zero-login public mode (`MCP_PUBLIC_ONLY=true`)
 2. **Claude Desktop Extension (`.mcpb`)** — one-click local bundle distributed via **GitHub Releases** (and optional npm)
 
-> **100% Free & Non-Monetized**: Listing in Anthropic's Claude Connectors Directory is completely free and does not require any monetization, billing, or paid plans for your users. (Anthropic only requires the developer account submitting at `claude.ai/directory/manage` to have an active paid Claude plan—Pro, Max, Team, or Enterprise—to access the submission portal.)
+> **100% Free & Non-Monetized**: Listing in the Claude Connectors Directory is free. The account that submits at `claude.ai/directory/manage` must be on a paid Claude plan (Pro, Max, Ultra, Team, or Enterprise). Note: the directory **no longer accepts MCPB desktop bundles** — the `.mcpb` ships via GitHub Releases only (Part 3).
 
 ---
 
@@ -47,24 +47,46 @@ curl -fsS -X POST https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp \
 
 ---
 
-## Part 2: Copy-Paste Form Values for `claude.ai/directory/manage`
+## Part 2: Submit at `claude.ai/directory/manage` (10-step wizard)
 
-Open **https://claude.ai/directory/manage** and paste these exact values:
+Source of truth: Anthropic's official docs — <https://claude.com/docs/connectors/building/submission> and <https://claude.com/docs/connectors/building/review-criteria>. If the live portal differs from this pack, the portal wins.
 
-| Form Field | Copy-Paste Value |
+**Who can submit:** a Pro, Max, Ultra, Team, or Enterprise claude.ai account (Team/Enterprise: an Owner). Free accounts can't. The listing belongs to the org you submit from. Progress auto-saves in the browser.
+
+### Before you open the portal (5 minutes)
+1. In claude.ai → **Settings → Connectors → Add custom connector**, paste `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp`.
+2. In a new chat, run each of the 6 tools once (use the three test prompts at the bottom of this section). Step 8 of the wizard asks you to confirm you did this.
+
+### The wizard: **Submit new → MCP connector**
+
+| Step | What to enter |
 | :--- | :--- |
-| **Connector Name** | `MeadowBee Spelling Coach` |
-| **Publisher / Organization** | `Beuk Studio` |
-| **Category** | `Education` |
-| **Pricing / Monetization** | `Free (non-commercial educational tool, no login or paid tiers)` |
-| **Authentication Type** | `None (Public / No Authentication Required)` |
-| **Remote MCP Server URL** | `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp` |
-| **Privacy Policy URL** | `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/privacy` |
-| **Homepage / Website URL** | `https://meadowbee.amplify.app/` |
-| **Support / Documentation URL** | `https://github.com/viklahan/meadowbee-mcp/issues` |
-| **Connector Icon Upload** | Upload `meadowbee-mcp/assets/icon-512.png` (512×512 PNG) |
+| **1. Connection** | `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp` (or pick the custom connector you just added) |
+| **2. Tools** | Auto-synced. Expect **6 tools, all read-only**, each with a title. Nothing to fix. |
+| **3. Listing** | See the field table below |
+| **4. Use cases** | Primary use: spelling bee practice and quizzes for kids, parents, teachers. Prerequisites: **none** (no account, plan, or setup). Data access: **reads only** |
+| **5. Company** | Company: `Beuk Studio` · Website: `https://meadowbee.amplify.app/` · Primary contact: the email you want review updates sent to |
+| **6. Authentication** | Users do **not** need to sign in → choose the no-authentication option |
+| **7. Data handling** | API is **your own**. Personal health data: **No**. Sponsored content: **No** |
+| **8. Test & launch** | Confirm you ran every tool (done in the prep step). Don't paste credentials anywhere — none are needed |
+| **9. Compliance** | Read and accept all **seven** policy acknowledgments (all are required) |
+| **10. Review and submit** | Check for quality warnings (e.g. answers flagged as too short), then **Submit** |
 
-### Short Tagline *(152 characters — under Anthropic's 200-char limit)*
+### Step 3 — Listing fields
+
+| Field (limit) | Value |
+| :--- | :--- |
+| **Server name** (100) | `MeadowBee Spelling Coach` |
+| **One-liner** (200) | the tagline below (151 chars) |
+| **Description** (2,000) | the full description below (~1,300 chars) |
+| **Categories** (1–5) | `Education` (add others only if they genuinely fit) |
+| **Documentation URL** | `https://github.com/viklahan/meadowbee-mcp#readme` |
+| **Privacy policy URL** | `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/privacy` |
+| **Support contact** | `https://github.com/viklahan/meadowbee-mcp/issues` |
+| **Icon** | Upload `meadowbee-mcp/assets/icon-512.png` (512×512 PNG; also served at `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/icon.png`) |
+| **URL slug** | `meadowbee-spelling-coach` — ⚠️ **permanent once published**, choose deliberately |
+
+### One-liner
 
 ```text
 Free, kid-safe spelling bee coach: no-spoiler quizzes with clues & memory tricks, Word of the Day, printable study sheets, and free MeadowBee stickers.
@@ -83,10 +105,10 @@ Connect MeadowBee to Claude with zero sign-up required to unlock 6 read-only edu
 • Printable Study & Parent Quiz Sheets — Turn up to 100 weekly classroom words into clean Markdown study sheets for kids or masked quiz sheets for parents and teachers.
 • Free 12-Sticker Pack Giveaway — Browse and share MeadowBee’s free printable character and meadow die-cut stickers.
 
-Privacy first: MeadowBee collects zero personal data, sets zero cookies, and stores zero conversation or student attempt logs.
+Privacy first: no sign-in, no cookies, and no personal information requested. MeadowBee never stores spelling attempts, word lists, or conversations.
 ```
 
-### 3 Reviewer Test Prompts *(Paste into the Anthropic review form)*
+### Test prompts (for your own step-8 testing; the wizard has no field for these)
 
 **Prompt 1 — No-Spoiler Spelling Bee Quiz & Grading**
 ```text
@@ -103,14 +125,11 @@ What is today’s MeadowBee Word of the Day? Also generate a printable study she
 Give me a kid-friendly Memory Trick and clues for the word "phantom", and show me MeadowBee’s free 12-sticker pack so my student can pick a printable reward sticker.
 ```
 
-### Reviewer Notes *(Optional reviewer comments box)*
-
-```text
-This is a 100% free, non-commercial educational connector built by Beuk Studio for families and teachers.
-- No login, OAuth, API key, or test account is required.
-- All 6 exposed tools are strictly read-only (readOnlyHint: true, destructiveHint: false) and stateless.
-- Zero personal data is collected or logged. See our live Privacy Policy at https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/privacy.
-```
+### After you submit
+- Status lives on the connector's card at `claude.ai/directory/manage`: **Draft → In review → Approved → (you click) Publish → Published**. *Changes requested* / *Not approved* come with notes; fix and resubmit.
+- **Approved is not live** — someone must click **Publish**. Editing before publishing sends it back to review.
+- Default label is **Community**; Anthropic may escalate to **Verified** on its own (no application).
+- No fixed review timeline. Questions: `mcp-review@anthropic.com` (include listing name, org, status).
 
 ---
 
@@ -136,8 +155,10 @@ meadowbee-mcp/release/meadowbee-mcp-v1.0.0.mcpb
 2. Leave the three optional Firebase fields blank for instant zero-login public spelling mode.
 3. Click **Install / Enable**, then ask Claude: *"Run a 3-word MeadowBee spelling bee round for a 3rd grader."*
 
-### Step 3.3 — Publish to GitHub Releases
+### Step 3.3 — Published on GitHub Releases ✅
 
-1. Push the standalone `meadowbee-mcp/` folder to its own public GitHub repo (`https://github.com/viklahan/meadowbee-mcp`).
-2. Create a GitHub Release tagged **`v1.0.0`** and attach **`meadowbee-mcp-v1.0.0.mcpb`** as a release asset.
-3. Share the direct download link so any Claude Desktop user can install MeadowBee in one click—completely free!
+- Release: <https://github.com/viklahan/meadowbee-mcp/releases/tag/v1.0.0>
+- Direct download: <https://github.com/viklahan/meadowbee-mcp/releases/download/v1.0.0/meadowbee-mcp-v1.0.0.mcpb>
+- SHA-256: `b0993c36058fc06368e87c3640f3c11e5acb4406e559c058d036f7074983ced0`
+
+For a future version: bump `version` in `package.json` + `manifest.json` + `server.json`, run `npm run pack:mcpb`, then `gh release create vX.Y.Z release/meadowbee-mcp-vX.Y.Z.mcpb`.

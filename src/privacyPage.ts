@@ -105,8 +105,9 @@ export function renderPrivacyPolicyHtml(): string {
       <div class="callout">
         <strong>Summary for Families &amp; Educators:</strong> MeadowBee is a 100% free, non-commercial spelling bee
         learning companion. In public connector mode (such as on <strong>Claude / claude.ai</strong>), MeadowBee
-        requires <strong>no sign-in</strong>, collects <strong>zero personal data</strong>, sets <strong>no cookies</strong>,
-        and retains <strong>zero conversation or spelling logs</strong>.
+        requires <strong>no sign-in</strong>, asks for <strong>no personal information</strong>, sets <strong>no cookies</strong>,
+        and keeps <strong>no conversation or spelling logs</strong>. Our hosting provider keeps standard request logs
+        (including IP address) for up to 30 days; see section 6.
       </div>
 
       <h2>1. Free &amp; Non-Commercial Mission</h2>
@@ -127,8 +128,9 @@ export function renderPrivacyPolicyHtml(): string {
         <li><strong>Processing &amp; AI Client Delivery:</strong> Spelling words, quiz clues, and study sheets are
           computed ephemerally in memory and returned directly to your chosen AI client—including
           <strong>Anthropic (claude.ai and Claude Desktop)</strong>, ChatGPT, Cursor, or Gemini CLI.</li>
-        <li><strong>Retention:</strong> Zero retention. Tool call parameters (such as a spelling attempt or word list)
-          are never written to disk, databases, analytics services, or server logs.</li>
+        <li><strong>Retention:</strong> Tool call parameters (such as a spelling attempt, a child’s first name on a
+          study sheet, or a word list) are never written to disk, databases, analytics services, or application logs.
+          The hosting platform’s automatic request logs are described in section 6.</li>
         <li><strong>Abuse Protection:</strong> Transient in-memory IP rate limiting may temporarily count request volume
           per minute to protect free-tier availability; counters expire automatically within 60 seconds and are never
           persisted.</li>
@@ -159,6 +161,25 @@ export function renderPrivacyPolicyHtml(): string {
         <code>.mcpb</code> extension in Claude Desktop. Visit the MeadowBee web app at
         <a href="${MEADOWBEE_LINKS.liveApp}" rel="noopener noreferrer">${MEADOWBEE_LINKS.liveApp}</a> to learn more or
         claim the <a href="${MEADOWBEE_LINKS.freeStickerPack}" rel="noopener noreferrer">Free 12-Sticker Pack</a>.
+      </p>
+
+      <h2>6. Hosting &amp; Third Parties</h2>
+      <ul>
+        <li><strong>Hosting:</strong> The public connector runs on Google Cloud Run. Google Cloud automatically records
+          a standard request log for each call: IP address, user agent, requested URL, response status, size, and
+          timing. These logs do <em>not</em> include request bodies (your spelling words, attempts, or names). They
+          are kept in Google Cloud Logging for 30 days and then deleted automatically, and are used only for
+          operating, securing, and debugging the service.</li>
+        <li><strong>No sale or sharing:</strong> We do not sell, rent, or share any data with advertisers, data
+          brokers, or other third parties. Data is disclosed only if required by law.</li>
+        <li><strong>Your AI client:</strong> Tool responses go back to the AI assistant you use (for example Anthropic’s
+          Claude). That provider’s own privacy policy governs your conversations.</li>
+      </ul>
+
+      <h2>7. Contact</h2>
+      <p>
+        Questions, data requests, or privacy concerns: open an issue at
+        <a href="https://github.com/viklahan/meadowbee-mcp/issues" rel="noopener noreferrer">github.com/viklahan/meadowbee-mcp/issues</a>.
       </p>
 
       <footer>
