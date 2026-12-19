@@ -11,39 +11,72 @@ This pack has everything you need to publish **MeadowBee Spelling Coach** for fr
 
 ## Part 1: Deploy Free-Tier HTTPS Endpoint to Google Cloud Run
 
-Google Cloud Run's free tier includes **2 million requests/month** and scales to **0 instances** when idle. Our deploy script caps `--max-instances=3`, sets `--memory=256Mi`, enables per-IP rate limiting (`60 req/min/IP`), and locks the container to **`MCP_PUBLIC_ONLY=true`** so only the **6 read-only, zero-login public tools** are exposed.
+> **Status: deployed ✅** — service `meadowbee-mcp`, project `meadowbee-533ca`, region `us-central1`.
+> You only need this section to **redeploy** after changing the server code.
 
-### Step 1.1 — Deploy with one command
+Google Cloud Run's free tier includes **2 million requests/month** and scales to **0 instances** when idle ([pricing](https://cloud.google.com/run/pricing)). The deploy script caps `--max-instances=3`, sets `--memory=256Mi`, enables per-IP rate limiting (`60 req/min/IP`), and locks the container to **`MCP_PUBLIC_ONLY=true`** so only the **6 read-only, zero-login public tools** are exposed.
+
+### ⚠️ Folder layout on the Legion (two folders share a name)
+
+| Path | What it is |
+| :--- | :--- |
+| `C:\Users\vikra\Projects\meadowbee-mcp\` | The MeadowBee **web app** (repo: `viklahan/meadowbee`). Its `scripts\` folder has **no** deploy script. |
+| `C:\Users\vikra\Projects\meadowbee-mcp\meadowbee-mcp\` | The **MCP server** (repo: `viklahan/meadowbee-mcp`). **Run everything below from here.** |
+
+### Step 1.1 — Redeploy (Git Bash, not PowerShell)
+
+Open **Git Bash** and run:
 
 ```bash
-cd meadowbee-mcp
-chmod +x scripts/deploy-cloud-run.sh
-./scripts/deploy-cloud-run.sh meadowbee-533ca us-central1 meadowbee-mcp
+cd /c/Users/vikra/Projects/meadowbee-mcp/meadowbee-mcp
+
+# gcloud is installed but not on Git Bash's PATH
+export PATH="/c/Program Files (x86)/Google/Cloud SDK/google-cloud-sdk/bin:$PATH"
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+
+bash scripts/deploy-cloud-run.sh meadowbee-533ca
 ```
 
-Copy the three live HTTPS URLs printed at the end:
+- No `chmod` needed — `bash scripts/...` runs it directly (and PowerShell has no `chmod`).
+- Region and service name default to `us-central1` / `meadowbee-mcp`.
+- Takes ~3–5 minutes (Cloud Build builds the `Dockerfile`, then two revisions roll out).
+- If `gcloud` says you're not logged in: `gcloud auth login`, then `gcloud config set project meadowbee-533ca`.
+
+**One-time setup (already done on `meadowbee-533ca` — only repeat for a new project):**
+
+```bash
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project meadowbee-533ca
+gcloud projects add-iam-policy-binding meadowbee-533ca \
+  --member="serviceAccount:88136819932-compute@developer.gserviceaccount.com" \
+  --role="roles/run.builder" --condition=None
+```
+
+(The IAM grant fixes `PERMISSION_DENIED: Build failed because the default service account is missing required IAM permissions`.)
+
+The script prints the live URLs at the end. They are stable across redeploys:
 - **MCP Server URL**: `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp`
 - **Privacy Policy URL**: `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/privacy`
 - **Connector Icon URL**: `https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/icon.png`
 
-### Step 1.2 — Quick live verification before submitting
+### Step 1.2 — Verify live (Git Bash)
 
 ```bash
-# 1. Confirm public-only mode (6 tools, nonCommercial: true)
-curl -fsS https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/health
+B=https://meadowbee-mcp-ucocwd5roq-uc.a.run.app
 
-# 2. Confirm Privacy Policy page renders (HTTP 200)
-curl -I https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/privacy
+# 1. Public-only mode: expect "mode":"public-only","toolCount":6
+curl -fsS $B/health
 
-# 3. Confirm 512x512 PNG connector icon serves (HTTP 200)
-curl -I https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/icon.png
+# 2. Privacy policy and icon: expect 200 200
+curl -s -o /dev/null -w "%{http_code} " $B/privacy; curl -s -o /dev/null -w "%{http_code}\n" $B/icon.png
 
-# 4. Confirm Streamable HTTP MCP handshake succeeds
-curl -fsS -X POST https://meadowbee-mcp-ucocwd5roq-uc.a.run.app/mcp \
+# 3. MCP handshake: expect "serverInfo":{"name":"meadowbee-mcp",...}
+curl -fsS -X POST $B/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"verify","version":"1.0.0"}}}'
 ```
+
+> In PowerShell, use `curl.exe` instead of `curl` (plain `curl` is an alias for `Invoke-WebRequest` in Windows PowerShell 5.1).
 
 ---
 
@@ -140,13 +173,13 @@ Unlike `claude.ai` web connectors (which require HTTPS), **Claude Desktop** supp
 ### Step 3.1 — Build the `.mcpb` bundle
 
 ```bash
-cd meadowbee-mcp
+cd /c/Users/vikra/Projects/meadowbee-mcp/meadowbee-mcp
 npm run pack:mcpb
 ```
 
 This outputs:
 ```text
-meadowbee-mcp/release/meadowbee-mcp-v1.0.0.mcpb
+C:\Users\vikra\Projects\meadowbee-mcp\meadowbee-mcp\release\meadowbee-mcp-v1.0.0.mcpb
 ```
 
 ### Step 3.2 — Test locally in Claude Desktop
