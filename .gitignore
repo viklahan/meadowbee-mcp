@@ -1,15 +1,9 @@
 node_modules/
-build/
 dist/
-coverage/
-.DS_Store
+release/
+.env
+.env.local
+.env.*.local
 *.log
-.env*
-!.env.example
-dev-dist/
-.playwright-mcp/
-data/private/
-
-# Scripps lists are copyrighted and this repo is public: never commit them
-docs/*words_of_the_champions*
-*.pdf
+.DS_Store
+coverage/

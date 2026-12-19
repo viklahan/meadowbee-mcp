@@ -1,46 +1,69 @@
 {
-  "name": "meadowbee",
-  "private": true,
-  "version": "0.0.0",
+  "name": "meadowbee-mcp",
+  "version": "1.0.0",
+  "description": "Official Model Context Protocol (MCP) server for MeadowBee — sunlit spelling bee coach, study sheet & sticker studio, and optional Firebase family sync for Claude, ChatGPT, Cursor & Gemini CLI.",
+  "license": "MIT",
+  "author": "Beuk Studio",
   "type": "module",
+  "homepage": "https://meadowbee.amplify.app/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/viklahan/meadowbee-mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "meadowbee",
+    "spelling-bee",
+    "education",
+    "claude-connector",
+    "chatgpt-connector",
+    "beuk-studio"
+  ],
+  "bin": {
+    "meadowbee-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": [
+    "dist",
+    "assets",
+    "manifest.json",
+    "README.md",
+    "PRIVACY.md",
+    "LICENSE",
+    "server.json"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-meadowbee.ps1",
-    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-meadowbee.ps1 -Stop",
-    "dev": "vite --port=3001 --strictPort --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview --port=3001 --strictPort",
-    "clean": "rm -rf dist dev-dist",
-    "lint": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "dev:stdio": "tsx src/cli.ts --stdio",
+    "dev:http": "tsx src/cli.ts --http",
+    "dev:http:public": "tsx src/cli.ts --http --public-only",
+    "start": "node dist/cli.js --stdio",
+    "start:http": "node dist/cli.js --http",
+    "start:http:public": "node dist/cli.js --http --public-only",
+    "pack:mcpb": "node scripts/pack-mcpb.mjs",
+    "lint": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test src/**/*.test.ts",
-    "words:mw": "tsx scripts/enrich-from-mw.ts",
-    "words:upload": "tsx scripts/upload-official-list.ts",
-    "check:rules": "tsx scripts/check-rules.ts"
+    "clean": "rm -rf dist release"
   },
   "dependencies": {
-    "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "dotenv": "^17.2.3",
-    "eslint": "^10.17.0",
+    "@modelcontextprotocol/sdk": "^1.24.0",
     "express": "^4.21.2",
-    "firebase": "^13.5.1",
-    "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.28.0",
-    "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "vite-plugin-pwa": "^2.0.0"
+    "typescript": "^5.8.3"
   }
 }

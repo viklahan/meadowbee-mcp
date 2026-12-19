@@ -1,0 +1,13 @@
+# Keep `gcloud run deploy --source .` uploads small and secret-free
+.gcloudignore
+.git
+.github
+node_modules/
+dist/
+release/
+docs/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
