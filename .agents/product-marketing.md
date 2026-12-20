@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v1
+**Document version:** v2
 **Last updated:** 2026-12-20
 
 > Auto-drafted from the repo (README, server.ts, data/stickers.ts, docs/). Anything marked **TBD** is unknown and must come from the owner. Nothing here is invented: no metrics, testimonials or competitor claims were made up.
@@ -14,7 +14,7 @@
 
 ## Target Audience
 **Target users:** Parents of elementary and middle school spellers who already use an AI assistant. Secondary: teachers, homeschoolers, tutors. Developer audience for the open-source repo.
-**Decision-makers:** The parent (B2C). TBD whether schools are a goal.
+**Decision-makers:** The parent (B2C). Schools and libraries are on the roadmap (owner, 2026-12-20): teachers, librarians and PTA organizers as a second audience.
 **Primary use case:** Run a spelling practice round with a kid through an AI chat without the AI accidentally spelling the answer.
 **Jobs to be done:**
 - "Quiz my kid on this week's school list tonight, without me prepping."
@@ -73,7 +73,8 @@ B2C, single buyer. Skipped.
 
 ## Customer Language
 **How they describe the problem:** TBD (collect verbatim).
-**How they describe us:** TBD.
+**How they describe us:**
+- "This really is fantastic"
 **Words to use (from product copy):** meadow, honey, Bee Judge, Memory Trick, Red words, Bee Tier, Meadow Rank, Family Wish, no-spoiler.
 **Words to avoid:** "platform", "gamified learning solution", anything that sounds like edtech procurement. Do not promise grades or contest wins.
 **Glossary:**
@@ -120,19 +121,24 @@ Candidates from what the product already refused and paid for. Owner to confirm.
 ## Proof Points
 **Metrics:** 210 curated words, 13 tools, 3 prompts, 12 stickers, 56 passing tests. Usage numbers: TBD.
 **Customers:** TBD.
-**Testimonials:** None yet. Do not invent any.
+**Testimonials:**
+> "This really is fantastic" — a parent (shared by the owner, 2026-12-20; ask before naming them)
+
+Do not invent any others.
 
 ## Goals
-**Business goal:** TBD (free/non-commercial; likely reach and families using it).
-**Conversion action:** TBD (connector install? MeadowBee app signup? sticker claim?).
+**Business goal:** Grow MeadowBee app signups (owner, 2026-12-20).
+**Conversion action:** Sign up for the MeadowBee app at meadowbee.amplify.app. Connector installs and sticker claims are steps toward it, not the goal.
 **Current metrics:** TBD.
 
 ## Learnings
 *Decisions and tested lessons. Newest first.*
 | Date | Learning | Evidence | Applies to | Status |
 |------|----------|----------|------------|--------|
+| 2026-12-20 | Every campaign ends in an app signup CTA | Owner set app signups as the goal | All campaigns | active |
 | 2026-12-19 | Never publish made-up word histories or sentences | Owner's standing rule; PR 6 rewrote all 210 | All content | active |
 
 ## Changelog
 *Newest first.*
+- v2 (2026-12-20) — Set the goal to app signups, added the first parent quote, put schools and libraries on the roadmap.
 - v1 (2026-12-20) — Initial context, auto-drafted from the repo.
