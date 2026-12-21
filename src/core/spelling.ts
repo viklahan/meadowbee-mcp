@@ -316,3 +316,62 @@ export function buildStudySheetMarkdown(options: {
 
   return [...headerLines, ...rows, '', '---', '*Generated with MeadowBee (Beuk Studio) · https://meadowbee.amplify.app/*'].join('\n');
 }
+
+/** Matches MeadowBee web app's Firestore rules & blueprint limit for custom word lists. */
+export const MAX_CUSTOM_WORD_LIST_WORDS = 1000;
+
+export interface NormalizedWordListResult {
+  words: string[];
+  removedCount: number;
+  duplicateCount: number;
+  truncatedCount: number;
+}
+
+/**
+ * Normalizes and validates raw spelling words before syncing to Firestore:
+ * - Strips leading list markers (e.g. "1.", "2)", "-", "•", "*") and outer punctuation
+ * - Preserves Unicode letters, internal hyphens, apostrophes, and single spaces
+ * - Rejects empty strings, punctuation/digit-only items, and entries longer than 48 chars
+ * - Deduplicates case-insensitively while preserving the first occurrence's casing
+ * - Caps at maxWords (default 1,000, matching MeadowBee's Firestore rules)
+ */
+export function normalizeCustomWordList(
+  rawWords: string[],
+  maxWords = MAX_CUSTOM_WORD_LIST_WORDS
+): NormalizedWordListResult {
+  const words: string[] = [];
+  const seen = new Set<string>();
+  let removedCount = 0;
+  let duplicateCount = 0;
+  let truncatedCount = 0;
+
+  for (const raw of rawWords) {
+    const stripped = raw
+      .trim()
+      .replace(/^(?:\d+[.)]\s+|[-•*–—]\s+)/, '')
+      .replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (stripped.length < 1 || stripped.length > 48 || !/\p{L}/u.test(stripped)) {
+      removedCount += 1;
+      continue;
+    }
+
+    const dedupeKey = stripped.toLowerCase();
+    if (seen.has(dedupeKey)) {
+      duplicateCount += 1;
+      continue;
+    }
+    seen.add(dedupeKey);
+
+    if (words.length >= maxWords) {
+      truncatedCount += 1;
+      continue;
+    }
+    words.push(stripped);
+  }
+
+  return { words, removedCount, duplicateCount, truncatedCount };
+}
+

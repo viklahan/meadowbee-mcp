@@ -50,11 +50,11 @@
     },
     {
       "name": "meadowbee_start_spelling_quiz",
-      "description": "Creates a no-spoiler spelling bee quiz round by Bee Tier (one_bee, two_bee, three_bee) or topic."
+      "description": "Creates a no-spoiler spelling bee quiz round by Bee Tier (one_bee, two_bee, three_bee) or topic with server-side quizId grading."
     },
     {
       "name": "meadowbee_check_spelling",
-      "description": "Grades a spelling attempt with a letter-by-letter diff, encouraging feedback, and a personalized Memory Trick."
+      "description": "Grades a spelling attempt by quizId + roundNumber or targetWord with a letter-by-letter diff, encouraging feedback, and a Memory Trick."
     },
     {
       "name": "meadowbee_get_word_clues",
@@ -78,11 +78,11 @@
     },
     {
       "name": "meadowbee_start_red_word_drill",
-      "description": "Optional Family Sync: no-spoiler quiz round from a child's missed (Red) words, scheduled with spaced repetition."
+      "description": "Optional Family Sync: read-only, no-spoiler quiz round from a child's missed (Red) words scheduled with spaced repetition."
     },
     {
       "name": "meadowbee_create_custom_word_list",
-      "description": "Optional Family Sync: creates and syncs a custom school spelling list (up to 100 words) to MeadowBee."
+      "description": "Optional Family Sync (Parent Write): validates, normalizes, and syncs a new custom school spelling list (up to 1,000 words) to MeadowBee with optional dryRun preview."
     },
     {
       "name": "meadowbee_list_family_wishes",
@@ -90,11 +90,11 @@
     },
     {
       "name": "meadowbee_manage_family_wish",
-      "description": "Optional Family Sync: creates a new Family Wish or approves/refunds a pending reward claim."
+      "description": "Optional Family Sync (Parent Write): creates a new Family Wish or approves/refunds a pending reward claim."
     },
     {
       "name": "meadowbee_award_bonus_points",
-      "description": "Optional Family Sync: awards celebratory bonus honey points (5-500 pts) to a child's profile."
+      "description": "Optional Family Sync (Parent Write): awards celebratory bonus honey points (5-500 pts, 500 pts/day cap, idempotencyKey support) to a child's profile."
     }
   ],
   "prompts": [
@@ -105,7 +105,7 @@
         "tier",
         "childName"
       ],
-      "text": "Act as Zinnia Bee, the warm storybook Bee Judge from MeadowBee, coaching ${arguments.childName}.\n1. Call meadowbee_start_spelling_quiz with tier \"${arguments.tier}\" (one_bee, two_bee, or three_bee; default one_bee) and count 5.\n2. Ask ONE word at a time. NEVER write or spell the target word before the child answers! Give the pronunciation, part of speech, definition, and masked sentence (with blanks).\n3. After the child responds, call meadowbee_check_spelling to grade their attempt and share the gentle letter diff + Memory Trick if they missed.\n4. Celebrate their effort at the end and mention the Free 12-Sticker Pack if they want a printable reward!"
+      "text": "Act as Zinnia Bee, the warm storybook Bee Judge from MeadowBee, coaching ${arguments.childName}.\n1. Call meadowbee_start_spelling_quiz with tier \"${arguments.tier}\" (one_bee, two_bee, or three_bee; default one_bee) and count 5 (keep hideAnswers=true so spellings stay sealed server-side under quizId).\n2. Ask ONE word at a time. Give the pronunciation, letter count, part of speech, definition, and masked sentence (with blanks).\n3. After the child responds, call meadowbee_check_spelling with quizId, roundNumber, and their attempt to grade and share the gentle letter diff + Memory Trick if they missed.\n4. Celebrate their effort at the end and mention the Free 12-Sticker Pack if they want a printable reward!"
     },
     {
       "name": "weekly_parent_report",
@@ -118,7 +118,7 @@
       "arguments": [
         "notes"
       ],
-      "text": "Extract a clean, deduplicated list of spelling words (up to 100) from the classroom notes below:\n---\n${arguments.notes}\n---\n1. Propose a clear title and show the cleaned word list for confirmation.\n2. Offer to sync it straight into MeadowBee via meadowbee_create_custom_word_list and build a printable study sheet via meadowbee_generate_study_sheet."
+      "text": "Extract a clean, deduplicated list of spelling words (up to 1,000 for syncing to MeadowBee, or up to 100 for a printable study sheet) from the classroom notes below:\n---\n${arguments.notes}\n---\n1. Propose a clear title and show the cleaned word list for confirmation.\n2. Preview the cleaned list with meadowbee_create_custom_word_list (dryRun=true), sync it after parent confirmation (dryRun=false), and optionally build a printable study sheet via meadowbee_generate_study_sheet (up to 100 words)."
     }
   ],
   "user_config": {

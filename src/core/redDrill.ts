@@ -83,6 +83,7 @@ function compareUpcoming(a: ScheduledRedWord, b: ScheduledRedWord): number {
 export interface RedDrillItem {
   roundNumber: number;
   targetWord: string;
+  letterCount: number;
   tier: BeeTier;
   box: number;
   streak: number;
@@ -166,6 +167,7 @@ function toDrillItem(s: ScheduledRedWord, earlyReview: boolean, roundNumber: num
   const base = {
     roundNumber,
     targetWord: p.word,
+    letterCount: spellingKey(p.word).length || p.word.trim().length,
     tier: p.tier,
     box: s.box,
     streak: p.streak,

@@ -183,7 +183,7 @@ export function createMeadowBeeHttpApp(options: HttpServerOptions = {}) {
       version: SERVER_VERSION,
       transport: 'streamable-http',
       mode: publicOnly ? 'public-only' : 'full',
-      toolCount: publicOnly ? 6 : 12,
+      toolCount: publicOnly ? 6 : 13,
       nonCommercial: true,
       mcpEndpoint: `${publicBaseUrl}/mcp`,
       privacyUrl: `${publicBaseUrl}/privacy`,
@@ -222,7 +222,7 @@ export function createMeadowBeeHttpApp(options: HttpServerOptions = {}) {
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
       const safeVersion = escapeHtml(SERVER_VERSION);
-      const modeLabel = publicOnly ? 'Public-Only Mode (6 Read-Only Tools)' : 'Full Mode (12 Tools)';
+      const modeLabel = publicOnly ? 'Public-Only Mode (6 Read-Only Tools)' : 'Full Mode (13 Tools)';
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.status(200).send(`<!doctype html>
 <html lang="en">
@@ -395,7 +395,7 @@ export async function startMeadowBeeHttpServer(options: HttpServerOptions = {}) 
   return new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const listener = app.listen(port, host, () => {
       console.error(
-        `MeadowBee MCP Streamable HTTP server listening on http://${host}:${port}/mcp (${publicOnly ? 'public-only 6-tool mode' : 'full 12-tool mode'})`
+        `MeadowBee MCP Streamable HTTP server listening on http://${host}:${port}/mcp (${publicOnly ? 'public-only 6-tool mode' : 'full 13-tool mode'})`
       );
       resolve(listener);
     });

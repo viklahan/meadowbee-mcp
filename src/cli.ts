@@ -36,7 +36,7 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error(
-    `MeadowBee MCP server running on stdio transport (${publicOnly ? 'public-only 6-tool mode' : 'full 12-tool mode'}).`
+    `MeadowBee MCP server running on stdio transport (${publicOnly ? 'public-only 6-tool mode' : 'full 13-tool mode'}).`
   );
 }
 

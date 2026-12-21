@@ -6,7 +6,7 @@ import type {
   RewardClaim,
   WordProgressSummary,
 } from '../types.js';
-import { getMeadowRankName } from './spelling.js';
+import { getMeadowRankName, MAX_CUSTOM_WORD_LIST_WORDS, normalizeCustomWordList } from './spelling.js';
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -293,18 +293,19 @@ export class MeadowBeeFirestoreClient {
     childId: string;
     words: string[];
     testDate?: string;
-  }): Promise<{ listId: string; wordCount: number }> {
+  }): Promise<{
+    listId: string;
+    wordCount: number;
+    words: string[];
+    removedCount: number;
+    duplicateCount: number;
+    truncatedCount: number;
+  }> {
     const childId = input.childId === 'all' ? 'all' : assertSafeId(input.childId, 'childId');
     const listId = `mcp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    const cleaned = Array.from(
-      new Set(
-        input.words
-          .map((w) => w.trim())
-          .filter((w) => w.length >= 1 && w.length <= 48)
-      )
-    ).slice(0, 100);
+    const normalized = normalizeCustomWordList(input.words, MAX_CUSTOM_WORD_LIST_WORDS);
 
-    if (cleaned.length === 0) {
+    if (normalized.words.length === 0) {
       throw new Error('Provide at least one valid spelling word (1-48 characters).');
     }
 
@@ -320,7 +321,7 @@ export class MeadowBeeFirestoreClient {
               childId,
               createdBy: 'parent',
               testDate: input.testDate && /^\d{4}-\d{2}-\d{2}$/.test(input.testDate) ? input.testDate : '',
-              words: cleaned.map((w) => ({ word: w })),
+              words: normalized.words.map((w) => ({ word: w })),
             }),
           },
           updateTransforms: [
@@ -336,7 +337,14 @@ export class MeadowBeeFirestoreClient {
       body: JSON.stringify(body),
     });
 
-    return { listId, wordCount: cleaned.length };
+    return {
+      listId,
+      wordCount: normalized.words.length,
+      words: normalized.words,
+      removedCount: normalized.removedCount,
+      duplicateCount: normalized.duplicateCount,
+      truncatedCount: normalized.truncatedCount,
+    };
   }
 
   async listFamilyWishesAndClaims(): Promise<{ wishes: FamilyWish[]; claims: RewardClaim[] }> {

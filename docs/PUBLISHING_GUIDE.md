@@ -85,7 +85,7 @@ The included **`server.json`** conforms to the Official MCP Registry schema and 
 Everything Anthropic's automated & manual review checks is already built into `meadowbee-mcp`:
 
 - [x] **Public HTTPS Streamable HTTP endpoint** at `/mcp` responding well under 10 seconds
-- [x] **Focused 12-tool catalog** (within Anthropic's recommended 8–15 tool range)
+- [x] **Focused 13-tool catalog** (within Anthropic's recommended 8–15 tool range)
 - [x] **Mandatory tool annotations** (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) on every single tool
 - [x] **RFC 9728 & RFC 8414 OAuth discovery** at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`
 - [x] **Public Privacy Policy** (`PRIVACY.md`) and **MIT License** (`LICENSE`)

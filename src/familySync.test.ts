@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMeadowBeeMcpServer } from './server.js';
 import { resolveFamilyAuthFromEnv } from './core/firestoreClient.js';
+import { resetSharedBonusPointsGuard } from './core/bonusGuard.js';
 import type { FamilyAuthContext } from './types.js';
 
 const PROJECT = 'meadow-test';
@@ -57,6 +58,7 @@ function json(payload: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
+  resetSharedBonusPointsGuard();
   calls = [];
   responder = (call) => {
     throw new Error(`Unexpected fetch in test: ${call.method} ${call.url}`);
@@ -407,6 +409,50 @@ test('create_custom_word_list refuses lists with no real words and unsafe child 
   assert.equal(calls.length, 0);
 });
 
+test('create_custom_word_list supports dryRun preview, punctuation normalization, case-insensitive dedupe, and up to 1,000 words', async () => {
+  const preview = okJson<{
+    preview: boolean;
+    synced: boolean;
+    willOverwriteExisting: boolean;
+    wordCount: number;
+    words: string[];
+    removedCount: number;
+    duplicateCount: number;
+  }>(
+    await callTool(LINKED, 'meadowbee_create_custom_word_list', {
+      title: 'Week 15 Preview',
+      childId: 'kid_1',
+      words: ['1. Orbit,', '- orbit!', '  • nebula. ', '---', '   '],
+      dryRun: true,
+    })
+  );
+  assert.equal(calls.length, 0, 'dryRun must not write to Firestore');
+  assert.equal(preview.preview, true);
+  assert.equal(preview.synced, false);
+  assert.equal(preview.willOverwriteExisting, false);
+  assert.deepEqual(preview.words, ['Orbit', 'nebula']);
+  assert.equal(preview.wordCount, 2);
+  assert.equal(preview.duplicateCount, 1);
+  assert.equal(preview.removedCount, 2);
+
+  // Supports lists larger than the old 100-word cap (up to 1,000 words matching Firestore rules).
+  responder = () => json({ writeResults: [{}] });
+  const bigWords = Array.from(
+    { length: 250 },
+    (_, i) => `bee${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`
+  );
+  const synced = okJson<{ synced: boolean; wordCount: number; willOverwriteExisting: boolean }>(
+    await callTool(LINKED, 'meadowbee_create_custom_word_list', {
+      title: 'Regional Prep List',
+      words: bigWords,
+    })
+  );
+  assert.equal(synced.synced, true);
+  assert.equal(synced.willOverwriteExisting, false);
+  assert.equal(synced.wordCount, 250);
+  assert.equal(calls.length, 1);
+});
+
 // ── Write tool: manage_family_wish ──
 
 test('manage_family_wish create_wish commits a new active wish with defaults applied', async () => {
@@ -533,12 +579,100 @@ test('award_bonus_points enforces the 5-500 range and safe child ids before any 
   assert.equal(calls.length, 0);
 });
 
-test('award_bonus_points does not write when the child read fails', async () => {
+test('award_bonus_points does not write when the child read fails and rolls back daily cap reservation', async () => {
   responder = () => new Response('{"error":{"status":"NOT_FOUND"}}', { status: 404 });
-  const res = await callTool(LINKED, 'meadowbee_award_bonus_points', { childId: 'ghost', bonusPoints: 10 });
+  const res = await callTool(LINKED, 'meadowbee_award_bonus_points', { childId: 'ghost', bonusPoints: 500 });
   assert.equal(res.isError, true);
   assert.match(res.text, /HTTP 404/);
   assert.equal(calls.length, 1, 'no commit after a failed read');
+
+  // After a failed write, the 500-point daily budget must still be available (not stuck reserved).
+  responder = (call) =>
+    call.method === 'GET' ? json(fsDoc(`users/${PARENT}/children/ghost`, { points: 0, todayPoints: 0 })) : json({});
+  const retry = okJson<{ awarded: boolean; dailyBonusAwardedToday: number }>(
+    await callTool(LINKED, 'meadowbee_award_bonus_points', { childId: 'ghost', bonusPoints: 500 })
+  );
+  assert.equal(retry.awarded, true);
+  assert.equal(retry.dailyBonusAwardedToday, 500);
+});
+
+test('award_bonus_points enforces per-child daily cap and idempotencyKey deduplication', async () => {
+  let points = 100;
+  let todayPoints = 0;
+  responder = (call) => {
+    if (call.method === 'GET') {
+      return json(fsDoc(`users/${PARENT}/children/kid_1`, { name: 'Ivy', points, todayPoints }));
+    }
+    const body = commitBody(call);
+    points = Number(body.writes[0].update.fields.points.integerValue);
+    todayPoints = Number(body.writes[0].update.fields.todayPoints.integerValue);
+    return json({});
+  };
+
+  // First award with an idempotencyKey succeeds.
+  const first = okJson<{
+    awarded: boolean;
+    deduplicated: boolean;
+    newLifetimePoints: number;
+    dailyBonusAwardedToday: number;
+    dailyBonusRemaining: number;
+  }>(
+    await callTool(LINKED, 'meadowbee_award_bonus_points', {
+      childId: 'kid_1',
+      bonusPoints: 300,
+      idempotencyKey: 'quiz-2026-12-21-r1',
+    })
+  );
+  assert.equal(first.awarded, true);
+  assert.equal(first.deduplicated, false);
+  assert.equal(first.newLifetimePoints, 400);
+  assert.equal(first.dailyBonusAwardedToday, 300);
+  assert.equal(first.dailyBonusRemaining, 200);
+  assert.equal(calls.length, 2);
+
+  // Replaying the exact same idempotencyKey returns cached result with zero Firestore calls.
+  const replay = okJson<{ awarded: boolean; deduplicated: boolean; newLifetimePoints: number; note: string }>(
+    await callTool(LINKED, 'meadowbee_award_bonus_points', {
+      childId: 'kid_1',
+      bonusPoints: 300,
+      idempotencyKey: 'quiz-2026-12-21-r1',
+    })
+  );
+  assert.equal(replay.awarded, false);
+  assert.equal(replay.deduplicated, true);
+  assert.equal(replay.newLifetimePoints, 400);
+  assert.match(replay.note, /not credited a second time/i);
+  assert.equal(calls.length, 2, 'duplicate idempotencyKey must not touch Firestore');
+
+  // Second distinct award bringing total to 500 succeeds.
+  const second = okJson<{ awarded: boolean; dailyBonusAwardedToday: number; dailyBonusRemaining: number }>(
+    await callTool(LINKED, 'meadowbee_award_bonus_points', {
+      childId: 'kid_1',
+      bonusPoints: 200,
+      idempotencyKey: 'quiz-2026-12-21-r2',
+    })
+  );
+  assert.equal(second.awarded, true);
+  assert.equal(second.dailyBonusAwardedToday, 500);
+  assert.equal(second.dailyBonusRemaining, 0);
+  assert.equal(calls.length, 4);
+
+  // A third award exceeding the 500-point daily cap is blocked before any Firestore request.
+  const blocked = await callTool(LINKED, 'meadowbee_award_bonus_points', {
+    childId: 'kid_1',
+    bonusPoints: 50,
+    idempotencyKey: 'quiz-2026-12-21-r3',
+  });
+  assert.equal(blocked.isError, true);
+  assert.match(blocked.text, /Daily MCP bonus cap of 500 points reached/i);
+  assert.equal(calls.length, 4, 'capped award must not touch Firestore');
+
+  // A different child still has their own independent 500-point daily budget.
+  const otherChild = okJson<{ awarded: boolean; dailyBonusAwardedToday: number }>(
+    await callTool(LINKED, 'meadowbee_award_bonus_points', { childId: 'kid_2', bonusPoints: 100 })
+  );
+  assert.equal(otherChild.awarded, true);
+  assert.equal(otherChild.dailyBonusAwardedToday, 100);
 });
 
 // ── Firestore errors ──

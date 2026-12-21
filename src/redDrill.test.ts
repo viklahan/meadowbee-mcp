@@ -177,7 +177,7 @@ async function callDrill(args: Record<string, unknown>) {
   }
 }
 
-test('red word drill tool reads progress once, schedules by Firestore updateTime, and never spoils', async () => {
+test('red word drill tool reads progress once, schedules by Firestore updateTime, hides curated spellings behind quizId, and grades cleanly', async () => {
   const now = Date.now();
   documents = [
     fsDoc('w1', { word: 'clover', needsRevision: true, streak: 0, attempts: 3, correctCount: 0, lastWrongAnswer: 'clovr' }, new Date(now - DAY).toISOString()),
@@ -185,24 +185,77 @@ test('red word drill tool reads progress once, schedules by Firestore updateTime
     fsDoc('w3', { word: 'lantern', status: 'mastered', streak: 5, attempts: 5, correctCount: 5 }),
   ];
 
-  const { text, json } = await callDrill({ childId: 'kid_1' });
-  assert.deepEqual(urls, [`https://firestore.googleapis.com/v1/${DOC_ROOT}/users/${PARENT}/children/kid_1/wordProgress?pageSize=200`]);
-  assert.equal(json.redWordCount, 2);
-  assert.equal(json.dueCount, 1);
-  assert.deepEqual(
-    json.items.map((i) => i.targetWord),
-    ['clover']
-  );
-  assert.equal(json.items[0].lastWrongAnswer, 'clovr');
-  assert.match(String(json.note), /Only 1 Red word is ready/);
-  assert.equal((json.comingUp as Array<{ word: string }>)[0].word, 'meadow');
+  const server = createMeadowBeeMcpServer({ auth: LINKED, publicOnly: false });
+  const client = new Client({ name: 'red-drill-test', version: '1.0.0' });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(st), client.connect(ct)]);
 
-  // Outside targetWord, the target spelling never appears in what the judge reads.
-  const item = json.items[0];
-  for (const field of ['maskedSentence', 'maskedWordHistory', 'definition']) {
-    assert.equal(spellingKey(String(item[field])).includes('clover'), false, `${field} spoils the word`);
+  try {
+    const res = await client.callTool({ name: 'meadowbee_start_red_word_drill', arguments: { childId: 'kid_1' } });
+    const text = (res.content as Array<{ text: string }>)[0].text;
+    assert.equal(Boolean(res.isError), false, text);
+    const json = JSON.parse(text) as Record<string, unknown> & {
+      quizId: string;
+      practiceMode: string;
+      progressSyncNote: string;
+      items: Array<Record<string, unknown>>;
+    };
+
+    assert.deepEqual(urls, [`https://firestore.googleapis.com/v1/${DOC_ROOT}/users/${PARENT}/children/kid_1/wordProgress?pageSize=200`]);
+    assert.equal(json.redWordCount, 2);
+    assert.equal(json.dueCount, 1);
+    assert.equal(json.practiceMode, 'read_only_mcp_practice');
+    assert.match(json.progressSyncNote, /read-only practice/i);
+    assert.match(json.quizId, /^qzd_/);
+    assert.equal(json.items.length, 1);
+
+    // By default (hideAnswers=true), curated items omit target spelling & lastWrongAnswer completely.
+    const item = json.items[0];
+    assert.equal('targetWord' in item, false);
+    assert.equal('answer_do_not_reveal_until_graded' in item, false);
+    assert.equal('lastWrongAnswer_do_not_reveal' in item, false);
+    assert.equal(item.letterCount, 6);
+    assert.match(String(json.note), /Only 1 Red word is ready/);
+    assert.equal((json.comingUp as Array<{ word: string }>)[0].word, 'meadow');
+
+    for (const field of ['maskedSentence', 'maskedWordHistory', 'definition']) {
+      assert.equal(spellingKey(String(item[field])).includes('clover'), false, `${field} spoils the word`);
+    }
+    assert.ok(text.includes('do not make up'));
+
+    // Grading by quizId + roundNumber resolves "clover" server-side and reveals it only after grading.
+    const gradedRes = await client.callTool({
+      name: 'meadowbee_check_spelling',
+      arguments: { quizId: json.quizId, roundNumber: 1, attempt: 'clover' },
+    });
+    const graded = JSON.parse((gradedRes.content as Array<{ text: string }>)[0].text) as {
+      correct: boolean;
+      targetWord: string;
+    };
+    assert.equal(graded.correct, true);
+    assert.equal(graded.targetWord, 'clover');
+
+    // With hideAnswers=false, answer_do_not_reveal_until_graded and lastWrongAnswer_do_not_reveal are included.
+    const open = await callDrill({ childId: 'kid_1', hideAnswers: false });
+    assert.equal(open.json.items[0].answer_do_not_reveal_until_graded, 'clover');
+    assert.equal(open.json.items[0].lastWrongAnswer_do_not_reveal, 'clovr');
+  } finally {
+    await client.close();
+    await server.close();
   }
-  assert.ok(text.includes('do not make up'));
+});
+
+test('red word drill keeps answer_do_not_reveal_until_graded for custom family words with clueSource="none"', async () => {
+  const now = Date.now();
+  documents = [
+    fsDoc('w1', { word: 'zorblex', needsRevision: true, streak: 0, attempts: 2, correctCount: 0 }, new Date(now - DAY).toISOString()),
+  ];
+
+  const { json } = await callDrill({ childId: 'kid_1' });
+  assert.equal(json.items.length, 1);
+  assert.equal(json.items[0].clueSource, 'none');
+  assert.equal(json.items[0].spokenPromptOnly, true);
+  assert.equal(json.items[0].answer_do_not_reveal_until_graded, 'zorblex');
 });
 
 test('red word drill tool explains when nothing is due and when there are no Red words', async () => {

@@ -10,10 +10,13 @@ import {
   computeSpellingDiff,
   getWordsByTier,
   maskSpellingLeak,
+  MAX_CUSTOM_WORD_LIST_WORDS,
+  normalizeCustomWordList,
   pickWordOfTheDay,
   selectQuizWords,
   spellingKey,
 } from './core/spelling.js';
+import { createCuratedQuizSession, resolveQuizWord } from './core/quizSessions.js';
 import { extractUidFromJwt } from './core/firestoreClient.js';
 import { CURATED_WORDS } from './data/curatedWords.js';
 import { createMeadowBeeMcpServer } from './server.js';
@@ -102,15 +105,53 @@ test('MCP server exposes all 13 annotated tools, 3 prompts, and 3 resources over
     const resourcesRes = await client.listResources();
     assert.equal(resourcesRes.resources.length, 3);
 
-    // Call Word of the Day in quizMode -> word must be masked in sentence
+    // Call Word of the Day in quizMode -> word is masked, labeled clearly, omits syllable spoiler, and grades via quizId
     const wotd = await client.callTool({
       name: 'meadowbee_get_word_of_the_day',
       arguments: { date: '2026-12-18', quizMode: true },
     });
     const wotdText = (wotd.content as Array<{ text: string }>)[0].text;
-    const wotdJson = JSON.parse(wotdText) as { word: string; sentence: string };
-    assert.ok(wotdJson.word.length > 0);
+    const wotdJson = JSON.parse(wotdText) as {
+      quizId: string;
+      answer_do_not_reveal_until_graded: string;
+      word?: string;
+      syllables?: string;
+      sentence: string;
+    };
+    assert.ok(wotdJson.answer_do_not_reveal_until_graded.length > 0);
+    assert.equal(wotdJson.word, undefined, 'quizMode must not expose bare word field');
+    assert.equal(wotdJson.syllables, undefined, 'quizMode must not expose syllable spoiler');
     assert.match(wotdJson.sentence, /______/);
+    assert.match(wotdJson.quizId, /^qz1_/);
+
+    const wotdGrade = await client.callTool({
+      name: 'meadowbee_check_spelling',
+      arguments: {
+        quizId: wotdJson.quizId,
+        roundNumber: 1,
+        attempt: wotdJson.answer_do_not_reveal_until_graded,
+      },
+    });
+    const wotdGradeJson = JSON.parse((wotdGrade.content as Array<{ text: string }>)[0].text) as {
+      correct: boolean;
+      targetWord: string;
+    };
+    assert.equal(wotdGradeJson.correct, true);
+    assert.equal(wotdGradeJson.targetWord, wotdJson.answer_do_not_reveal_until_graded);
+
+    // Call Word of the Day with quizMode=false -> exposes full word, syllables & memory trick
+    const wotdReveal = await client.callTool({
+      name: 'meadowbee_get_word_of_the_day',
+      arguments: { date: '2026-12-18', quizMode: false },
+    });
+    const wotdRevealJson = JSON.parse((wotdReveal.content as Array<{ text: string }>)[0].text) as {
+      word: string;
+      syllables: string;
+      memoryTrick: string;
+    };
+    assert.equal(wotdRevealJson.word, wotdJson.answer_do_not_reveal_until_graded);
+    assert.ok(wotdRevealJson.syllables.length > 0);
+    assert.ok(wotdRevealJson.memoryTrick.length > 0);
 
     // Call Free 12-Sticker Pack
     const stickers = await client.callTool({
@@ -152,9 +193,10 @@ test('Streamable HTTP server serves /health, RFC 9728 OAuth metadata, and POST /
 
     const health = await fetch(`${base}/health`);
     assert.equal(health.status, 200);
-    const healthJson = (await health.json()) as { ok: boolean; transport: string };
+    const healthJson = (await health.json()) as { ok: boolean; transport: string; toolCount: number };
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.transport, 'streamable-http');
+    assert.equal(healthJson.toolCount, 13, 'Full mode /health must report 13 tools');
 
     const oauth = await fetch(`${base}/.well-known/oauth-protected-resource`);
     assert.equal(oauth.status, 200);
@@ -341,25 +383,70 @@ test('buildStudySheetMarkdown flags words outside the curated bank instead of si
   }
 });
 
-test('meadowbee_start_spelling_quiz accepts excludeWords and reports when the pool runs short', async () => {
+test('meadowbee_start_spelling_quiz hides answers by default under quizId, accepts excludeWords, and grades via quizId', async () => {
   const server = createMeadowBeeMcpServer({ publicOnly: true });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '1.0.0' });
   await Promise.all([server.connect(serverT), client.connect(clientT)]);
 
-  const res = await client.callTool({
+  // Default hideAnswers=true keeps spellings completely out of the tool JSON.
+  const blindRes = await client.callTool({
     name: 'meadowbee_start_spelling_quiz',
     arguments: { tier: 'one_bee', count: 3, seed: 'abc', excludeWords: ['clover', 'lantern', 'meadow', 'orchard', 'rhythm'] },
   });
-  const body = JSON.parse((res.content as Array<{ text: string }>)[0].text);
-  assert.equal(body.count, 3);
-  for (const item of body.items) {
-    assert.ok(!['clover', 'lantern', 'meadow', 'orchard'].includes(item.targetWord));
+  const blindBody = JSON.parse((blindRes.content as Array<{ text: string }>)[0].text) as {
+    quizId: string;
+    hideAnswers: boolean;
+    count: number;
+    shortfall?: string;
+    items: Array<Record<string, unknown>>;
+  };
+  assert.equal(blindBody.count, 3);
+  assert.equal(blindBody.hideAnswers, true);
+  assert.match(blindBody.quizId, /^qz1_/);
+  assert.equal(blindBody.shortfall, undefined);
+
+  for (const item of blindBody.items) {
+    assert.equal('targetWord' in item, false, 'blind mode must omit targetWord');
+    assert.equal('answer_do_not_reveal_until_graded' in item, false, 'blind mode must omit answer field');
+    assert.equal(typeof item.letterCount, 'number');
   }
-  assert.equal(body.shortfall, undefined);
+
+  // Grading via quizId + roundNumber resolves the sealed word server-side.
+  const expectedRound1 = resolveQuizWord(blindBody.quizId, 1);
+  assert.ok(expectedRound1);
+  assert.ok(!['clover', 'lantern', 'meadow', 'orchard'].includes(expectedRound1));
+  const graded = JSON.parse(
+    ((await client.callTool({
+      name: 'meadowbee_check_spelling',
+      arguments: { quizId: blindBody.quizId, roundNumber: 1, attempt: expectedRound1 },
+    })).content as Array<{ text: string }>)[0].text
+  ) as { correct: boolean; targetWord: string; roundNumber: number };
+  assert.equal(graded.correct, true);
+  assert.equal(graded.targetWord, expectedRound1);
+  assert.equal(graded.roundNumber, 1);
+
+  // Explicit hideAnswers=false uses clearly labeled answer_do_not_reveal_until_graded.
+  const openRes = await client.callTool({
+    name: 'meadowbee_start_spelling_quiz',
+    arguments: { tier: 'one_bee', count: 3, seed: 'abc', excludeWords: ['clover', 'lantern', 'meadow', 'orchard'], hideAnswers: false },
+  });
+  const openBody = JSON.parse((openRes.content as Array<{ text: string }>)[0].text) as {
+    items: Array<{ answer_do_not_reveal_until_graded: string }>;
+  };
+  for (const item of openBody.items) {
+    assert.ok(item.answer_do_not_reveal_until_graded.length > 0);
+    assert.ok(!['clover', 'lantern', 'meadow', 'orchard'].includes(item.answer_do_not_reveal_until_graded));
+  }
+
+  // Invalid quizId returns a clear error instead of crashing.
+  const badQuiz = await client.callTool({
+    name: 'meadowbee_check_spelling',
+    arguments: { quizId: 'qz1_deadbeef', roundNumber: 9, attempt: 'clover' },
+  });
+  assert.equal(Boolean(badQuiz.isError), true);
 
   // Ask for more words than remain after excluding: server returns what it has and says so.
-  // Exclude every one_bee word except 15, so the pool is smaller than the 20 requested.
   const tierAll = getWordsByTier('one_bee').map((w) => w.word);
   const short = JSON.parse(
     ((await client.callTool({
@@ -370,6 +457,43 @@ test('meadowbee_start_spelling_quiz accepts excludeWords and reports when the po
   assert.ok(short.count < 20);
   assert.match(short.shortfall, /only 15 one_bee words available after exclusions \(asked for 20\)/i);
   await client.close();
+});
+
+test('createCuratedQuizSession encodes stateless quiz IDs that never expose plaintext words', () => {
+  const sample = selectQuizWords({ tier: 'two_bee', count: 4, seed: 'vault' });
+  const quizId = createCuratedQuizSession(sample);
+  assert.match(quizId, /^qz1_[0-9a-f]+$/);
+  for (let i = 0; i < sample.length; i++) {
+    assert.equal(quizId.toLowerCase().includes(sample[i].word.toLowerCase()), false);
+    assert.equal(resolveQuizWord(quizId, i + 1), sample[i].word);
+  }
+  assert.equal(resolveQuizWord(quizId, 0), null);
+  assert.equal(resolveQuizWord(quizId, sample.length + 1), null);
+  assert.equal(resolveQuizWord('not-a-quiz-id', 1), null);
+});
+
+test('normalizeCustomWordList strips numbering/punctuation, dedupes case-insensitively, rejects blanks, and honors the 1,000-word limit', () => {
+  const cleaned = normalizeCustomWordList([
+    '1. Clover,',
+    '- clover!',
+    '  • "mother-in-law". ',
+    'café;',
+    '2) o\'clock',
+    '   ',
+    '12345',
+    '---',
+    'a'.repeat(49),
+  ]);
+  assert.deepEqual(cleaned.words, ['Clover', 'mother-in-law', 'café', "o'clock"]);
+  assert.equal(cleaned.duplicateCount, 1);
+  assert.equal(cleaned.removedCount, 4);
+  assert.equal(cleaned.truncatedCount, 0);
+
+  const many = Array.from({ length: 1050 }, (_, i) => `word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}${String.fromCharCode(97 + (Math.floor(i / 676) % 26))}`);
+  const capped = normalizeCustomWordList(many);
+  assert.equal(MAX_CUSTOM_WORD_LIST_WORDS, 1000);
+  assert.equal(capped.words.length, 1000);
+  assert.equal(capped.truncatedCount, 50);
 });
 
 test('curated word bank is clean: unique words, matching syllables, and no spoilers in any clue', () => {
